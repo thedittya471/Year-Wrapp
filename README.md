@@ -1,0 +1,50 @@
+# GitHub Wrap
+
+Enter a GitHub username, get a short story of that person's public year. Two apps in one pnpm workspace:
+`apps/api` (Express, built) and `apps/web` (Next.js, not built yet). Plans live in `tasks/`.
+
+## Setup
+
+```sh
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm test        # no GitHub credential needed
+```
+
+## Run the API
+
+```sh
+cp apps/api/.env.example apps/api/.env   # git-ignored; fill in GITHUB_TOKEN
+pnpm --filter @wrap/api start            # or `dev` for watch mode
+```
+
+Settings (all in `apps/api/.env.example`): `PORT`, `FRONTEND_ORIGIN` (CORS allowlist), `GITHUB_TOKEN` (server-side only),
+`RELEASED_YEARS`, `TRUST_PROXY`. A missing or invalid setting stops startup and the message names the setting, never its value.
+
+The token only needs to read public data (a fine-grained token with no extra permissions, or a classic token with no scopes).
+
+## Smoke check
+
+```sh
+curl localhost:3001/health                                        # {"status":"ok"}, no GitHub call
+curl 'localhost:3001/api/wrap?username=<handle>'                  # latest released year
+curl 'localhost:3001/api/wrap?username=<handle>&year=2026'        # explicit released year
+curl 'localhost:3001/api/wrap?username=<handle>&year=2030'        # 400 YEAR_UNAVAILABLE, no GitHub call
+```
+
+Repeat one request: the second answer should come from the cache (the server log line shows `"cache":"hit"`).
+Open a few receipt links in the response and compare dates, authors and licenses with GitHub.
+
+## Enable a new edition (for example 2027)
+
+1. Set `RELEASED_YEARS=2026,2027` in the API environment. The latest year in the list becomes the default for new lookups.
+2. Restart or redeploy the API. Years in the future are rejected at startup.
+3. Verify without rebuilding the frontend: `?username=<handle>` returns `"year": 2027`, `&year=2026` still works,
+   and `releasedYears` in both responses lists `[2026, 2027]`.
+
+To withdraw an edition, remove it from `RELEASED_YEARS` and restart. Cached entries for it stop being served.
+
+## Limits
+
+Request, page, repo, cache and throttle limits are constants in `apps/api/src/config.js`. They are provisional
+until measured against real profiles (see "Pilot measurements" in `tasks/plan.md`).
