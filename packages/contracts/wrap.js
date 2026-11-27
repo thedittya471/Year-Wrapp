@@ -92,6 +92,11 @@ export function validateWrap(w) {
     }
   }
 
+  if (w.archetypes !== undefined && (!isObj(w.archetypes) || ["main", "bonus", "tier"].some((key) => {
+    const entry = w.archetypes[key];
+    return entry !== undefined && (!isObj(entry) || !isStr(entry.title) || !isStr(entry.proof));
+  }))) errors.push("invalid archetypes");
+
   const receipts = Array.isArray(w.receipts) ? w.receipts : (errors.push("receipts must be an array"), []);
   const receiptIds = uniqueIds(receipts, "receipt", errors);
   for (const r of receipts) {

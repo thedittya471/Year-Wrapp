@@ -3,6 +3,7 @@ import { collectCollaboration } from "../github/collaboration.js";
 import { GithubError } from "../github/client.js";
 import { collectProjects } from "../github/projects.js";
 import { discover, ProfileError } from "../github/discover.js";
+import { describeArchetype } from "./catalog.js";
 import { summarizeActivity } from "./analytics.js";
 import { buildSnapshot, isComplete, RULES_VERSION, SCOPE_VERSION } from "./snapshot.js";
 import { selectStory } from "./select-story.js";
@@ -17,13 +18,15 @@ const label = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "long"
 export function serializeWrap(snapshot, story, window, timeZone) {
   const asOf = dayBefore(window.end);
   const complete = isComplete(snapshot);
+  const activity = summarizeActivity(snapshot, timeZone);
   return {
     username: snapshot.profile.login, year: snapshot.year, asOf,
     coverage: complete
       ? { state: "complete", label: `Public activity through ${label(`${asOf}T00:00:00Z`)} (UTC)` }
       : { state: "partial", label: "Some public activity could not be fully checked" },
     route: story.route, scenes: story.scenes,
-    activity: summarizeActivity(snapshot, timeZone),
+    activity,
+    archetypes: describeArchetype(snapshot, activity),
     cards: story.cards.map(({ id, title, proof, receiptIds }) => ({ id, title, proof, receiptIds })),
     defaultCardId: story.defaultCardId, receipts: story.receipts,
   };

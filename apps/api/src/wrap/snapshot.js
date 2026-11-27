@@ -2,7 +2,7 @@
 // Deterministic: equivalent evidence in any order gives the same snapshot.
 
 export const SCOPE_VERSION = 3; // bump when what is collected changes
-export const RULES_VERSION = 2; // bump when selection rules or copy change
+export const RULES_VERSION = 3; // bump when selection rules or copy change
 export const SOURCES = ["profile", "discovery", "owned_repos", "projects", "collaboration"];
 
 const byKey = (...keys) => (a, b) => {
