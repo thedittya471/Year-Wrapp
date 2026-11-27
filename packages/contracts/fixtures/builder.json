@@ -1,0 +1,24 @@
+{
+  "username": "meera-builds",
+  "year": 2026,
+  "releasedYears": [2026],
+  "asOf": "2026-11-27",
+  "coverage": { "state": "complete", "label": "Public activity through Nov 27, 2026 (UTC)" },
+  "route": "builder",
+  "scenes": [
+    { "id": "s1", "visual": "calendar", "text": "October changed the plot.", "receiptIds": ["r3"] },
+    { "id": "s2", "visual": "repo", "text": "It started in July with campus-map.", "receiptIds": ["r1"] },
+    { "id": "s3", "visual": "repo", "text": "In August, another change added search.", "receiptIds": ["r2"] },
+    { "id": "s4", "visual": "pr", "text": "Then your docs PR landed in an outside project.", "receiptIds": ["r3"] }
+  ],
+  "cards": [
+    { "id": "c1", "title": "Wait, I Made That?", "proof": "Two changes to campus-map, July and August.", "receiptIds": ["r1", "r2"] },
+    { "id": "c2", "title": "Made the Credits", "proof": "Docs PR merged on October 11.", "receiptIds": ["r3"] }
+  ],
+  "defaultCardId": "c1",
+  "receipts": [
+    { "id": "r1", "title": "Create campus-map", "url": "https://github.com/meera-builds/campus-map/commit/a1b2c3d", "date": "2026-07-12" },
+    { "id": "r2", "title": "Add search", "url": "https://github.com/meera-builds/campus-map/commit/d4e5f6a", "date": "2026-08-20" },
+    { "id": "r3", "title": "Fix typo in install guide", "url": "https://github.com/example/docs-project/pull/42", "date": "2026-10-11" }
+  ]
+}

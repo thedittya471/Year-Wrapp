@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "RATE_LIMITED",
+    "message": "Too many requests. Please try again shortly.",
+    "retryAt": "2026-11-27T12:05:00Z"
+  }
+}

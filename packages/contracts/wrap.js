@@ -1,0 +1,115 @@
+// Public contract for GET /api/wrap?username=<handle>[&year=<released year>].
+// 200 -> Wrap (below). Any error status -> { error: { code, message, field?, retryAt? } }.
+// Validators allow extra fields so a newer backend never breaks an open frontend.
+// Pure ES module, no imports: works in Node and the browser.
+
+export const ROUTES = ["builder", "open-source", "quiet"];
+export const VISUALS = ["calendar", "repo", "pr", "desk"];
+export const COVERAGE_STATES = ["complete", "partial"];
+export const ERROR_CODES = [
+  "INVALID_USERNAME", // 400, field: username
+  "INVALID_YEAR", // 400, field: year
+  "YEAR_UNAVAILABLE", // 400, field: year
+  "ORGANIZATION_HANDLE", // 400, field: username
+  "USER_NOT_FOUND", // 404, field: username
+  "RATE_LIMITED", // 429, retryAt when known
+  "UPSTREAM_UNAVAILABLE", // 503, retryAt when known
+];
+
+const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isStr = (v) => typeof v === "string" && v.length > 0;
+
+export function isDate(v) {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+function isDateTime(v) {
+  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v));
+}
+
+function isHttpsUrl(v) {
+  try {
+    return new URL(v).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function uniqueIds(list, name, errors) {
+  const ids = new Set();
+  for (const item of list) {
+    if (!isObj(item) || !isStr(item.id)) {
+      errors.push(`${name} needs a string id`);
+    } else if (ids.has(item.id)) {
+      errors.push(`duplicate ${name} id: ${item.id}`);
+    } else ids.add(item.id);
+  }
+  return ids;
+}
+
+function checkRefs(ids, label, receiptIds, errors) {
+  if (!Array.isArray(ids) || !ids.every(isStr)) return errors.push(`${label} receiptIds must be strings`);
+  for (const id of ids) if (!receiptIds.has(id)) errors.push(`${label} references missing receipt: ${id}`);
+}
+
+/** Returns { ok, errors }. */
+export function validateWrap(w) {
+  const errors = [];
+  if (!isObj(w)) return { ok: false, errors: ["wrap must be an object"] };
+  if (!isStr(w.username)) errors.push("username required");
+  if (!Number.isInteger(w.year)) errors.push("year must be an integer");
+  if (!Array.isArray(w.releasedYears) || !w.releasedYears.length || !w.releasedYears.every(Number.isInteger)) {
+    errors.push("releasedYears must be a non-empty integer array");
+  } else if (!w.releasedYears.includes(w.year)) errors.push("year must be in releasedYears");
+  if (!isDate(w.asOf)) errors.push("asOf must be a valid YYYY-MM-DD date");
+  if (!isObj(w.coverage) || !COVERAGE_STATES.includes(w.coverage.state) || !isStr(w.coverage.label)) {
+    errors.push("coverage needs state (complete|partial) and label");
+  }
+  if (!ROUTES.includes(w.route)) errors.push("route must be one of " + ROUTES.join("|"));
+
+  const receipts = Array.isArray(w.receipts) ? w.receipts : (errors.push("receipts must be an array"), []);
+  const receiptIds = uniqueIds(receipts, "receipt", errors);
+  for (const r of receipts) {
+    if (!isObj(r)) continue;
+    if (!isStr(r.title)) errors.push(`receipt ${r.id} needs a title`);
+    if (!isHttpsUrl(r.url)) errors.push(`receipt ${r.id} needs an https url`);
+    if (!isDate(r.date)) errors.push(`receipt ${r.id} needs a valid date`);
+  }
+
+  const scenes = Array.isArray(w.scenes) ? w.scenes : (errors.push("scenes must be an array"), []);
+  if (!scenes.length) errors.push("scenes must not be empty");
+  uniqueIds(scenes, "scene", errors);
+  for (const s of scenes) {
+    if (!isObj(s)) continue;
+    if (!isStr(s.text)) errors.push(`scene ${s.id} needs text`);
+    if (!VISUALS.includes(s.visual)) errors.push(`scene ${s.id} visual must be one of ${VISUALS.join("|")}`);
+    checkRefs(s.receiptIds, `scene ${s.id}`, receiptIds, errors);
+  }
+
+  const cards = Array.isArray(w.cards) ? w.cards : (errors.push("cards must be an array"), []);
+  const cardIds = uniqueIds(cards, "card", errors);
+  for (const c of cards) {
+    if (!isObj(c)) continue;
+    if (!isStr(c.title) || !isStr(c.proof)) errors.push(`card ${c.id} needs title and proof`);
+    checkRefs(c.receiptIds, `card ${c.id}`, receiptIds, errors);
+  }
+  if (cards.length === 0) {
+    if (w.defaultCardId !== null) errors.push("defaultCardId must be null when there are no cards");
+  } else if (!cardIds.has(w.defaultCardId)) errors.push("defaultCardId must name an existing card");
+
+  return { ok: errors.length === 0, errors };
+}
+
+/** Returns { ok, errors }. */
+export function validateError(e) {
+  const errors = [];
+  const err = isObj(e) ? e.error : null;
+  if (!isObj(err)) return { ok: false, errors: ["body must be { error: {...} }"] };
+  if (!ERROR_CODES.includes(err.code)) errors.push("unknown error code");
+  if (!isStr(err.message)) errors.push("message required");
+  if (err.field !== undefined && !["username", "year"].includes(err.field)) errors.push("field must be username or year");
+  if (err.retryAt !== undefined && !isDateTime(err.retryAt)) errors.push("retryAt must be an ISO date-time");
+  return { ok: errors.length === 0, errors };
+}

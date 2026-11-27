@@ -1,0 +1,14 @@
+{
+  "username": "quiet-dev",
+  "year": 2026,
+  "releasedYears": [2026],
+  "asOf": "2026-11-27",
+  "coverage": { "state": "complete", "label": "Public activity through Nov 27, 2026 (UTC)" },
+  "route": "quiet",
+  "scenes": [
+    { "id": "s1", "visual": "desk", "text": "No public activity this year yet. The desk is ready when you are.", "receiptIds": [] }
+  ],
+  "cards": [],
+  "defaultCardId": null,
+  "receipts": []
+}

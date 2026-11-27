@@ -8,5 +8,7 @@
   },
   "scripts": {
     "test": "vitest run --passWithNoTests"
-  }
+  },
+  "main": "wrap.js",
+  "exports": "./wrap.js"
 }

@@ -1,0 +1,18 @@
+{
+  "username": "reviewer-ray",
+  "year": 2026,
+  "releasedYears": [2025, 2026],
+  "asOf": "2026-11-27",
+  "coverage": { "state": "partial", "label": "Some repositories could not be fully checked" },
+  "route": "open-source",
+  "scenes": [
+    { "id": "s1", "visual": "pr", "text": "You reviewed someone else's pull request in March.", "receiptIds": ["r1"] }
+  ],
+  "cards": [
+    { "id": "c1", "title": "Second Pair of Eyes", "proof": "Submitted a review on March 3.", "receiptIds": ["r1"] }
+  ],
+  "defaultCardId": "c1",
+  "receipts": [
+    { "id": "r1", "title": "Review on parser fix", "url": "https://github.com/example/parser/pull/7", "date": "2026-03-03" }
+  ]
+}
