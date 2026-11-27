@@ -13,7 +13,7 @@ const dayBefore = (iso) => new Date(Date.parse(iso) - 86_400_000).toISOString().
 const label = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 // Public wrap without releasedYears (added per response so it always reflects current configuration).
-function publicWrap(snapshot, story, window) {
+export function serializeWrap(snapshot, story, window) {
   const asOf = dayBefore(window.end);
   const complete = isComplete(snapshot);
   const counts = Object.fromEntries(snapshot.activities.reduce((totals, { kind }) => {
@@ -36,6 +36,23 @@ function publicWrap(snapshot, story, window) {
   };
 }
 
+export async function collectPublicSnapshot(session, { username, year, window, maxRepos }) {
+  const discovery = await discover(session, { username, window });
+  if (beforeAccount(window, discovery.profile.createdAt)) {
+    return null;
+  }
+  const guard = (p) => p.catch((e) => {
+    if (!(e instanceof GithubError) || ["auth", "rate_limited"].includes(e.kind)) throw e; // shared failure: not an empty year
+    return { failed: e.reason };
+  });
+  const input = { profile: discovery.profile, repos: discovery.repos, candidates: discovery.candidates, ownedRepoIds: discovery.ownedRepoIds, window, maxRepos };
+  const [projects, collaboration] = await Promise.all([
+    guard(collectProjects(session, input)),
+    guard(collectCollaboration(session, { profile: discovery.profile, window, repos: discovery.repos })),
+  ]);
+  return buildSnapshot({ year, window, collectedAt: new Date().toISOString(), discovery, projects, collaboration });
+}
+
 /**
  * Orchestrates cache, coalescing, collection, selection. Returns { status, body, log }.
  * deps: { github, cache, config, log }
@@ -47,27 +64,15 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
 
   async function collect({ username, year, window }) {
     const session = github.lookup();
-    const discovery = await discover(session, { username, window });
-    if (beforeAccount(window, discovery.profile.createdAt)) {
-      return { response: err(400, "YEAR_BEFORE_ACCOUNT", `This account didn't exist yet in ${year}.`, { field: "year" }) };
-    }
-    const guard = (p) => p.catch((e) => {
-      if (!(e instanceof GithubError) || ["auth", "rate_limited"].includes(e.kind)) throw e; // shared failure: not an empty year
-      return { failed: e.reason };
-    });
-    const input = { profile: discovery.profile, repos: discovery.repos, candidates: discovery.candidates, ownedRepoIds: discovery.ownedRepoIds, window, maxRepos: config.github.maxRepos };
-    const [projects, collaboration] = await Promise.all([
-      guard(collectProjects(session, input)),
-      guard(collectCollaboration(session, { profile: discovery.profile, window, repos: discovery.repos })),
-    ]);
-    const snapshot = buildSnapshot({ year, window, collectedAt: new Date().toISOString(), discovery, projects, collaboration });
+    const snapshot = await collectPublicSnapshot(session, { username, year, window, maxRepos: config.github.maxRepos });
+    if (!snapshot) return { response: err(400, "YEAR_BEFORE_ACCOUNT", `This account didn't exist yet in ${year}.`, { field: "year" }) };
     const story = window.empty
       ? { route: "quiet", defaultCardId: null, cards: [], receipts: [], scenes: [{ id: "s1", visual: "calendar", text: `${year} has only just started. Check back tomorrow for your first day.`, receiptIds: [] }] }
       : selectStory(snapshot);
-    const wrap = publicWrap(snapshot, story, window);
+    const wrap = serializeWrap(snapshot, story, window);
     const check = validateWrap({ ...wrap, releasedYears: [year] });
     if (!check.ok) { log({ event: "invalid_wrap", problems: check.errors.length }); return { response: err(500, "INTERNAL_ERROR", "Something went wrong building this recap.") }; }
-    return { id: discovery.profile.id, login: discovery.profile.login, entry: { wrap, complete: isComplete(snapshot) }, stats: session.stats(),
+    return { id: snapshot.profile.id, login: snapshot.profile.login, entry: { wrap, complete: isComplete(snapshot) }, stats: session.stats(),
       reasons: snapshot.coverage.filter((c) => c.state !== "complete").map((c) => `${c.source}:${c.reason ?? c.state}`) };
   }
 

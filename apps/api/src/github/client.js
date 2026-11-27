@@ -40,6 +40,7 @@ export function createGithubClient({ token, fetch = globalThis.fetch, clock = Da
     let requests = 0;
 
     async function send(url, init = {}) {
+      if (new URL(url).origin !== API_ORIGIN) throw new GithubError("bad_request");
       const elapsed = clock() - started;
       if (elapsed >= limits.deadlineMs) throw new GithubError("budget", { reason: "deadline" });
       if (requests >= limits.maxRequests) throw new GithubError("budget", { reason: "request_cap" });

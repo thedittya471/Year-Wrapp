@@ -26,13 +26,16 @@ const repoRecord = (r, checkedAt) => ({
  * Returns { artifacts, activities, repos, coverage }. A PR artifact can carry two differently dated activities;
  * its activity subject is always the author, never the merger.
  */
-export async function collectCollaboration(session, { profile, window, repos = [], now = () => new Date(), maxPrs = MAX_PRS, maxReviewPrs = MAX_REVIEW_PRS }) {
+export async function collectCollaboration(session, { profile, window, repos = [], now = () => new Date(), maxPrs = MAX_PRS, maxReviewPrs = MAX_REVIEW_PRS, authorizedRepo }) {
   const checkedAt = now().toISOString();
   const artifacts = new Map();
   const activities = new Map(); // key: artifact + kind
   const repoMap = new Map(repos.map((r) => [r.id, r]));
   const byName = new Map(repos.map((r) => [r.fullName.toLowerCase(), r]));
   const problems = [];
+  const inScope = (repo) => authorizedRepo
+    ? repo?.node_id === authorizedRepo.id
+    : isPublic(repo);
   const note = (reason, what) => problems.push({ reason, what });
   const addActivity = (artifactId, repoId, kind, occurredAt) => {
     if (inWindow(window, occurredAt)) activities.set(`${artifactId}|${kind}`, { artifactId, repoId, kind, occurredAt, subjectId: profile.id });
@@ -52,7 +55,7 @@ export async function collectCollaboration(session, { profile, window, repos = [
   const range = `${window.start}..${new Date(Date.parse(window.end) - 1000).toISOString().replace(".000Z", "Z")}`;
   async function search(what, q) {
     let incomplete = false;
-    const out = await session.restPaged("/search/issues", { q: `${q} is:public`, per_page: 100 }, {
+    const out = await session.restPaged("/search/issues", { q: `${q} ${authorizedRepo ? `repo:${authorizedRepo.fullName}` : "is:public"}`, per_page: 100 }, {
       pick: (b) => { if (b.incomplete_results) incomplete = true; return b.items ?? []; } });
     if (!out.complete) note(out.reason, what);
     if (incomplete) note("search_incomplete", what);
@@ -61,6 +64,7 @@ export async function collectCollaboration(session, { profile, window, repos = [
 
   async function repoFor(item) {
     const name = searchRepoName(item);
+    if (authorizedRepo) return name.toLowerCase() === authorizedRepo.fullName.toLowerCase() ? authorizedRepo : null;
     const known = byName.get(name.toLowerCase());
     if (known) return known;
     const raw = await session.rest(`/repos/${name.split("/").map(encodeURIComponent).join("/")}`);
@@ -81,7 +85,7 @@ export async function collectCollaboration(session, { profile, window, repos = [
         const known = item.repository_url && byName.get(searchRepoName(item).toLowerCase());
         let pr = item;
         let base = known;
-        if (known?.visibility === "public" && item.created_at && Object.hasOwn(item.pull_request, "merged_at") && typeof item.draft === "boolean") {
+        if (known?.visibility === "public" && !authorizedRepo && item.created_at && Object.hasOwn(item.pull_request, "merged_at") && typeof item.draft === "boolean") {
           if (item.user?.node_id !== profile.id) return;
           pr = { ...item, merged_at: item.pull_request.merged_at };
         } else {
@@ -91,8 +95,8 @@ export async function collectCollaboration(session, { profile, window, repos = [
             if (err instanceof GithubError && ["not_found", "forbidden"].includes(err.kind)) return note("inaccessible_details", "pr_detail");
             throw err;
           }
-          if (pr.user?.node_id !== profile.id || !isPublic(pr.base?.repo)) return;
-          base = addRepo(repoRecord(pr.base.repo, checkedAt));
+          if (pr.user?.node_id !== profile.id || !inScope(pr.base?.repo)) return;
+          base = authorizedRepo ?? addRepo(repoRecord(pr.base.repo, checkedAt));
         }
         const id = pr.node_id;
         artifacts.set(id, { id, kind: "pr", repoId: base.id, actorId: profile.id, url: pr.html_url, title: pr.title,
@@ -136,7 +140,7 @@ export async function collectCollaboration(session, { profile, window, repos = [
   }
 
   const sorted = [...activities.values()].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.artifactId.localeCompare(b.artifactId) || a.kind.localeCompare(b.kind));
-  const coverage = [{ source: "collaboration", scope: "public PRs, issues, and reviews",
+  const coverage = [{ source: "collaboration", scope: authorizedRepo ? "authorized PRs, issues, and reviews" : "public PRs, issues, and reviews",
     ...(problems.length ? { state: "incomplete", reason: [...new Set(problems.map((p) => p.reason))].join(",") } : { state: "complete" }) }];
   return { artifacts: [...artifacts.values()], activities: sorted, repos: [...repoMap.values()], coverage };
 }

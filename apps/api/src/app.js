@@ -1,5 +1,6 @@
 import express from "express";
 import { createGithubClient } from "./github/client.js";
+import { connectedWrap } from "./routes/connected-wrap.js";
 import { githubAuth } from "./routes/github-auth.js";
 import { wrapRouter } from "./routes/wrap.js";
 import { createCache, createLimiter } from "./wrap/cache.js";
@@ -31,6 +32,7 @@ export function createApp(deps = {}) {
   if (config.connected) {
     const auth = githubAuth({ config: config.connected, clock: ms, fetch: deps.fetch });
     app.use("/api/github", auth.router);
+    app.get("/api/github/wrap", connectedWrap({ auth, config, clock, fetch: deps.fetch }));
   } else {
     app.get("/api/github/session", (req, res) => res.set("Cache-Control", "no-store").json({ enabled: false, username: null }));
   }
