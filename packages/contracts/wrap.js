@@ -10,6 +10,7 @@ export const ERROR_CODES = [
   "INVALID_USERNAME", // 400, field: username
   "INVALID_YEAR", // 400, field: year
   "YEAR_UNAVAILABLE", // 400, field: year
+  "YEAR_BEFORE_ACCOUNT", // 400, field: year (account did not exist yet)
   "ORGANIZATION_HANDLE", // 400, field: username
   "USER_NOT_FOUND", // 404, field: username
   "RATE_LIMITED", // 429, retryAt when known

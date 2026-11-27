@@ -25,12 +25,12 @@ describe("health", () => {
 describe("loadConfig", () => {
   const good = { PORT: "4000", FRONTEND_ORIGIN: "http://localhost:3000", GITHUB_TOKEN: "secret-token" };
   it("reads valid settings", () => {
-    expect(loadConfig(good)).toEqual({ port: 4000, frontendOrigin: "http://localhost:3000", githubToken: "secret-token" });
+    expect(loadConfig(good)).toEqual({ port: 4000, frontendOrigin: "http://localhost:3000", githubToken: "secret-token", releasedYears: [2026] });
     expect(loadConfig({ ...good, PORT: undefined }).port).toBe(3001);
   });
   it("names each missing or bad setting without printing values", () => {
     expect(() => loadConfig({})).toThrow(/GITHUB_TOKEN.*|FRONTEND_ORIGIN/);
-    for (const bad of [{ GITHUB_TOKEN: "" }, { FRONTEND_ORIGIN: "not a url" }, { FRONTEND_ORIGIN: "http://x.com/path" }, { PORT: "abc" }]) {
+    for (const bad of [{ GITHUB_TOKEN: "" }, { FRONTEND_ORIGIN: "not a url" }, { FRONTEND_ORIGIN: "http://x.com/path" }, { PORT: "abc" }, { RELEASED_YEARS: "" }, { RELEASED_YEARS: "20x6" }, { RELEASED_YEARS: "2999" }]) {
       let msg = "";
       try { loadConfig({ ...good, ...bad }); } catch (e) { msg = e.message; }
       expect(msg).toMatch(/Invalid configuration/);

@@ -71,5 +71,6 @@ describe("validateError", () => {
   });
   it("accepts field, extra fields, and no retry time", () => {
     expect(validateError({ error: { code: "YEAR_UNAVAILABLE", message: "x", field: "year", extra: 1 } }).ok).toBe(true);
+    expect(validateError({ error: { code: "YEAR_BEFORE_ACCOUNT", message: "x", field: "year" } }).ok).toBe(true);
   });
 });
