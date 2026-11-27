@@ -1,0 +1,17 @@
+{
+  "repositoryOwner": {
+    "__typename": "User", "id": "U_meera", "login": "meera-builds", "url": "https://github.com/meera-builds", "createdAt": "2025-06-01T00:00:00Z",
+    "contributionsCollection": {
+      "hasAnyRestrictedContributions": false,
+      "commitContributionsByRepository": [
+        { "repository": { "id": "R_map", "nameWithOwner": "meera-builds/campus-map", "url": "https://github.com/meera-builds/campus-map", "isFork": false, "isPrivate": false, "createdAt": "2026-07-12T09:00:00Z", "owner": { "id": "U_meera" }, "defaultBranchRef": { "name": "main" }, "licenseInfo": null } }
+      ],
+      "pullRequestContributionsByRepository": [
+        { "repository": { "id": "R_mdocs", "nameWithOwner": "example/docs-project", "url": "https://github.com/example/docs-project", "isFork": false, "isPrivate": false, "createdAt": "2021-01-01T00:00:00Z", "owner": { "id": "U_proj" }, "defaultBranchRef": { "name": "main" }, "licenseInfo": { "spdxId": "Apache-2.0" } } },
+        { "repository": { "id": "R_map", "nameWithOwner": "meera-builds/campus-map", "url": "https://github.com/meera-builds/campus-map", "isFork": false, "isPrivate": false, "createdAt": "2026-07-12T09:00:00Z", "owner": { "id": "U_meera" }, "defaultBranchRef": { "name": "main" }, "licenseInfo": null } }
+      ],
+      "issueContributionsByRepository": [],
+      "pullRequestReviewContributionsByRepository": []
+    }
+  }
+}
