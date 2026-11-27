@@ -1,7 +1,7 @@
 import { parseReleasedYears } from "./wrap/window.js";
 
 // Per-lookup GitHub budget. Provisional until measured in task 2.10.
-export const GITHUB_LIMITS = { maxRequests: 60, maxPages: 5, deadlineMs: 20000, requestTimeoutMs: 8000 };
+export const GITHUB_LIMITS = { maxRequests: 60, maxPages: 5, maxRepos: 20, deadlineMs: 20000, requestTimeoutMs: 8000 };
 
 // Reads and validates configuration. Error messages name the setting, never its value.
 export function loadConfig(env = process.env, now = new Date()) {

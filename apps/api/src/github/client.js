@@ -56,7 +56,7 @@ export function createGithubClient({ token, fetch = globalThis.fetch, clock = Da
         const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
         throw new GithubError(timedOut ? "timeout" : "unavailable");
       }
-      if (!res.ok) throw classify(res, clock());
+      if (!res.ok) throw Object.assign(classify(res, clock()), { status: res.status });
       let body;
       try {
         body = await res.json();
