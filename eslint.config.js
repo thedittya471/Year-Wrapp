@@ -16,5 +16,6 @@ export default [
     settings: { react: { version: "detect" } },
   },
   { files: ["apps/web/**/*.{js,jsx}"], ...react.configs.flat["jsx-runtime"] },
+  { files: ["tests/e2e/**/*.spec.js"], languageOptions: { globals: { ...globals.node, ...globals.browser } } }, // page.evaluate callbacks run in the browser
   { files: ["apps/web/**/*.{js,jsx}"], rules: { "react/prop-types": "off" } }, // plain JS app: no PropTypes
 ];

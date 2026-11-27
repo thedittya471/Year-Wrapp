@@ -15,6 +15,7 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present test",
+    "test:e2e": "playwright test"
   }
 }

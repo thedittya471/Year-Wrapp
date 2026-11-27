@@ -10,6 +10,7 @@ const json = (b, init) => new Response(JSON.stringify(b), init);
 const status = (s) => new Response("", { status: s });
 
 export function createFakeGithub(state = { outage: false }) {
+  let lastLogin = "meera-builds"; // requests such as a PR detail carry no login: assume the one looked up just before
   const loginOf = (u, init) => {
     if (u.pathname === "/graphql") return JSON.parse(init.body).variables.login;
     const m = /^\/users\/([^/]+)\/repos$/.exec(u.pathname);
@@ -21,7 +22,8 @@ export function createFakeGithub(state = { outage: false }) {
 
   async function fetch(url, init = {}) {
     const u = new URL(url);
-    const login = loginOf(u, init) ?? "meera-builds";
+    const login = loginOf(u, init) ?? lastLogin;
+    lastLogin = login;
     const id = `U_${login}`;
     const plain = state.outage && login.startsWith("flaky-") ? "outage" : null;
 
