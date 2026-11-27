@@ -62,6 +62,14 @@ describe("validateWrap accepts", () => {
   });
 });
 
+describe("forward compatibility", () => {
+  it("accepts a route or visual kind it has not seen before, but not an empty one", () => {
+    expect(bad((w) => { w.route = "streak"; w.scenes[0].visual = "hologram"; }).ok).toBe(true);
+    expect(bad((w) => (w.scenes[0].visual = "")).ok).toBe(false);
+    expect(bad((w) => delete w.route).ok).toBe(false);
+  });
+});
+
 describe("validateError", () => {
   it("rejects a wrap, unknown codes, and bad retry or field", () => {
     expect(validateError(load("builder")).ok).toBe(false);

@@ -24,3 +24,4 @@ button.link { background: none; color: var(--accent); border: 0; padding: 0; tex
 .error { color: #ffb4a9; }
 .notice { background: #2a2417; border: 1px solid #5a4a1d; padding: 0.6rem 0.8rem; border-radius: 0.5rem; color: #f0d98a; }
 .result { margin-top: 2rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

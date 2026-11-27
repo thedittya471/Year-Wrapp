@@ -3,6 +3,8 @@
 // Validators allow extra fields so a newer backend never breaks an open frontend.
 // Pure ES module, no imports: works in Node and the browser.
 
+// Known values. The validator accepts any non-empty string for route and visual so that a newer
+// backend can add kinds without breaking an already-open frontend (clients fall back to plain text).
 export const ROUTES = ["builder", "open-source", "quiet"];
 export const VISUALS = ["calendar", "repo", "pr", "desk"];
 export const COVERAGE_STATES = ["complete", "partial"];
@@ -69,7 +71,7 @@ export function validateWrap(w) {
   if (!isObj(w.coverage) || !COVERAGE_STATES.includes(w.coverage.state) || !isStr(w.coverage.label)) {
     errors.push("coverage needs state (complete|partial) and label");
   }
-  if (!ROUTES.includes(w.route)) errors.push("route must be one of " + ROUTES.join("|"));
+  if (!isStr(w.route)) errors.push("route required");
 
   const receipts = Array.isArray(w.receipts) ? w.receipts : (errors.push("receipts must be an array"), []);
   const receiptIds = uniqueIds(receipts, "receipt", errors);
@@ -86,7 +88,7 @@ export function validateWrap(w) {
   for (const s of scenes) {
     if (!isObj(s)) continue;
     if (!isStr(s.text)) errors.push(`scene ${s.id} needs text`);
-    if (!VISUALS.includes(s.visual)) errors.push(`scene ${s.id} visual must be one of ${VISUALS.join("|")}`);
+    if (!isStr(s.visual)) errors.push(`scene ${s.id} needs a visual`);
     checkRefs(s.receiptIds, `scene ${s.id}`, receiptIds, errors);
   }
 
