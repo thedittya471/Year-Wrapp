@@ -1,0 +1,21 @@
+// Reads and validates configuration. Error messages name the setting, never its value.
+export function loadConfig(env = process.env) {
+  const problems = [];
+  const port = env.PORT === undefined || env.PORT === "" ? 3001 : Number(env.PORT);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) problems.push("PORT must be an integer from 0 to 65535");
+
+  let frontendOrigin;
+  try {
+    const u = new URL(env.FRONTEND_ORIGIN ?? "");
+    if (u.origin === "null" || u.origin !== (env.FRONTEND_ORIGIN ?? "").replace(/\/$/, "")) throw new Error();
+    frontendOrigin = u.origin;
+  } catch {
+    problems.push("FRONTEND_ORIGIN must be an origin such as http://localhost:3000");
+  }
+
+  const githubToken = env.GITHUB_TOKEN;
+  if (!githubToken) problems.push("GITHUB_TOKEN is required");
+
+  if (problems.length) throw new Error(`Invalid configuration: ${problems.join("; ")}`);
+  return { port, frontendOrigin, githubToken };
+}

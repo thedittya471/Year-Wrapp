@@ -1,0 +1,41 @@
+import net from "node:net";
+import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { loadConfig } from "../src/config.js";
+
+const listen = (app) => new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+const close = (s) => new Promise((resolve) => s.close(resolve));
+const canBind = (port) => new Promise((resolve) => {
+  const s = net.createServer().once("error", () => resolve(false)).listen(port, () => s.close(() => resolve(true)));
+});
+
+describe("health", () => {
+  it("returns JSON and releases the port on close", async () => {
+    const server = await listen(createApp({ collector: () => { throw new Error("must not be called"); } }));
+    const { port } = server.address();
+    const res = await fetch(`http://127.0.0.1:${port}/health`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/json/);
+    expect(await res.json()).toEqual({ status: "ok" });
+    await close(server);
+    expect(await canBind(port)).toBe(true);
+  });
+});
+
+describe("loadConfig", () => {
+  const good = { PORT: "4000", FRONTEND_ORIGIN: "http://localhost:3000", GITHUB_TOKEN: "secret-token" };
+  it("reads valid settings", () => {
+    expect(loadConfig(good)).toEqual({ port: 4000, frontendOrigin: "http://localhost:3000", githubToken: "secret-token" });
+    expect(loadConfig({ ...good, PORT: undefined }).port).toBe(3001);
+  });
+  it("names each missing or bad setting without printing values", () => {
+    expect(() => loadConfig({})).toThrow(/GITHUB_TOKEN.*|FRONTEND_ORIGIN/);
+    for (const bad of [{ GITHUB_TOKEN: "" }, { FRONTEND_ORIGIN: "not a url" }, { FRONTEND_ORIGIN: "http://x.com/path" }, { PORT: "abc" }]) {
+      let msg = "";
+      try { loadConfig({ ...good, ...bad }); } catch (e) { msg = e.message; }
+      expect(msg).toMatch(/Invalid configuration/);
+      expect(msg).not.toContain("secret-token");
+      expect(msg).not.toContain("not a url");
+    }
+  });
+});
