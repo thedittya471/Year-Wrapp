@@ -12,7 +12,7 @@ const baseRepo = (o = {}) => ({ node_id: "R_up", full_name: "up/lib", html_url: 
   default_branch: "main", created_at: "2020-01-01T00:00:00Z", license: { spdx_id: "MIT" }, owner: { node_id: "U_up" }, ...o });
 const pr = (n, o = {}) => ({ node_id: `PR_${n}`, number: n, html_url: `https://github.com/up/lib/pull/${n}`, title: `PR ${n}`, state: "closed", draft: false,
   created_at: "2026-03-01T00:00:00Z", merged_at: null, closed_at: null, merged_by: null, user: { node_id: "U_me" }, base: { repo: baseRepo() }, ...o });
-const hit = (p) => ({ node_id: p.node_id, title: p.title, user: p.user, repository_url: "https://api.github.com/repos/up/lib", pull_request: { url: `https://api.github.com/repos/up/lib/pulls/${p.number}` }, created_at: p.created_at, html_url: p.html_url });
+const hit = (p) => ({ ...p.searchFields, node_id: p.node_id, title: p.title, user: p.user, repository_url: "https://api.github.com/repos/up/lib", pull_request: { url: `https://api.github.com/repos/up/lib/pulls/${p.number}`, ...p.searchPullRequest }, created_at: p.created_at, html_url: p.html_url });
 
 // world = { opened: [prs], merged: [prs], issues: [], reviewed: [prs], reviews: {number: [reviews]}, repo }
 function run(world, input = {}) {
@@ -48,6 +48,16 @@ describe("pull requests", () => {
     expect(out.artifacts[0]).toMatchObject({ id: "PR_1", kind: "pr", state: "merged", mergedBy: "U_maint", actorId: "U_me", repoId: "R_up" });
     expect(kinds(out)).toEqual(["pr_opened@2026-10-04", "pr_merged@2026-10-11"]);
     expect(out.activities.every((a) => a.subjectId === "U_me")).toBe(true);
+  });
+
+  it("uses verified search timestamps without a PR detail call for a known public repo", async () => {
+    const mergedAt = "2026-10-11T12:00:00Z";
+    const p = pr(10, { searchPullRequest: { merged_at: mergedAt }, searchFields: { draft: false, state: "closed", closed_at: mergedAt } });
+    const { result, calls } = run({ opened: [p], merged: [p] }, {
+      repos: [{ id: "R_up", ownerId: "U_up", fullName: "up/lib", visibility: "public", license: "MIT" }],
+    });
+    expect(kinds(await result)).toEqual(["pr_opened@2026-03-01", "pr_merged@2026-10-11"]);
+    expect(calls.every((u) => u.pathname === "/search/issues")).toBe(true);
   });
 
   it("December open / January merge: only the in-window action is counted, the opening kept as context", async () => {

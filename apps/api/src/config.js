@@ -1,7 +1,7 @@
 import { parseReleasedYears } from "./wrap/window.js";
 
 // Per-lookup GitHub budget. Provisional until measured in task 2.10.
-export const GITHUB_LIMITS = { maxRequests: 60, maxPages: 5, maxRepos: 20, deadlineMs: 20000, requestTimeoutMs: 8000 };
+export const GITHUB_LIMITS = { maxRequests: 60, maxPages: 5, maxRepos: 32, deadlineMs: 24000, requestTimeoutMs: 8000 };
 
 // Cache and throttle bounds. Provisional until measured in task 2.10.
 export const CACHE_LIMITS = { max: 500, ttlMs: 6 * 3600_000, incompleteTtlMs: 5 * 60_000 };

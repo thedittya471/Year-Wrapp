@@ -4,7 +4,7 @@ import { GithubError } from "./client.js";
 // nothing here produces dated artifacts.
 
 const CAP = 100; // grouped repositories requested per contribution type
-const REPO = "id nameWithOwner url isFork isPrivate createdAt owner { id } defaultBranchRef { name } licenseInfo { spdxId }";
+const REPO = "id nameWithOwner url isFork isPrivate visibility createdAt owner { id } defaultBranchRef { name } licenseInfo { spdxId }";
 const BY_REPO = (field) => `${field}(maxRepositories: ${CAP}) { repository { ${REPO} } }`;
 
 export const PROFILE_QUERY = `query($login: String!, $from: DateTime!, $to: DateTime!) {
@@ -40,15 +40,15 @@ export class ProfileError extends Error {
 const license = (spdx) => (spdx && spdx !== "NOASSERTION" && spdx !== "OTHER" ? spdx : null);
 
 function fromGraphql(r, checkedAt) {
-  if (r.isPrivate !== false) return null; // only explicitly public repos
+  if (r.isPrivate !== false || (r.visibility && r.visibility !== "PUBLIC")) return null; // only explicitly public repos
   return { id: r.id, ownerId: r.owner.id, fullName: r.nameWithOwner, url: r.url, visibility: "public", fork: r.isFork,
     defaultBranch: r.defaultBranchRef?.name ?? null, license: license(r.licenseInfo?.spdxId), licenseCheckedAt: checkedAt, createdAt: r.createdAt };
 }
 
 function fromRest(r, checkedAt) {
-  if (r.private !== false) return null;
+  if (r.private !== false || (r.visibility && r.visibility !== "public")) return null;
   return { id: r.node_id, ownerId: r.owner.node_id, fullName: r.full_name, url: r.html_url, visibility: "public", fork: r.fork,
-    defaultBranch: r.default_branch ?? null, license: license(r.license?.spdx_id), licenseCheckedAt: checkedAt, createdAt: r.created_at };
+    defaultBranch: r.default_branch ?? null, license: license(r.license?.spdx_id), licenseCheckedAt: checkedAt, createdAt: r.created_at, pushedAt: r.pushed_at };
 }
 
 /** session = github client lookup(). Returns { profile, restricted, repos, candidates, ownedRepoIds, coverage }. */
@@ -56,7 +56,10 @@ export async function discover(session, { username, window, now = () => new Date
   const checkedAt = now().toISOString();
   const { data, errors } = await session.graphql(PROFILE_QUERY, { login: username, from: window.start, to: window.end });
   const owner = data.repositoryOwner;
-  if (!owner) throw new ProfileError("USER_NOT_FOUND");
+  if (!owner) {
+    if (errors.some((error) => error.type !== "NOT_FOUND")) throw new GithubError("bad_response");
+    throw new ProfileError("USER_NOT_FOUND");
+  }
   if (owner.__typename !== "User") throw new ProfileError("ORGANIZATION_HANDLE");
 
   const profile = { id: owner.id, login: owner.login, createdAt: owner.createdAt, url: owner.url };
@@ -66,7 +69,7 @@ export async function discover(session, { username, window, now = () => new Date
   // Discovery source
   const cc = owner.contributionsCollection;
   const candidates = { commits: [], pullRequests: [], issues: [], reviews: [] };
-  const reasons = [];
+  const reasons = errors.length ? ["graphql_errors"] : [];
   if (!cc) {
     reasons.push(errors.length ? "graphql_errors" : "no_contribution_data");
   } else {
@@ -93,7 +96,7 @@ export async function discover(session, { username, window, now = () => new Date
     for (const raw of out.items) {
       const repo = fromRest(raw, checkedAt);
       if (!repo || repo.ownerId !== profile.id) continue;
-      if (!repos.has(repo.id)) repos.set(repo.id, repo);
+      repos.set(repo.id, { ...repo, ...repos.get(repo.id), pushedAt: repo.pushedAt });
       ownedRepoIds.push(repo.id);
     }
     coverage.push(out.complete ? { source: "owned_repos", state: "complete" } : { source: "owned_repos", state: "incomplete", reason: out.reason });

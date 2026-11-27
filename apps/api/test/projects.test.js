@@ -27,6 +27,13 @@ describe("collectProjects", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("checks recently pushed owned repos missing from contribution discovery", async () => {
+    const r = repo("fallback", { pushedAt: "2026-05-02T00:00:00Z" });
+    const { result, calls } = run({ repos: [r], ownedRepoIds: [r.id] }, () => json([commit("visible", r.pushedAt)]));
+    expect((await result).activities.map((a) => a.kind)).toEqual(["repo_created", "commit_authored"]);
+    expect(calls.map((u) => u.pathname)).toEqual(["/repos/me/fallback/commits"]);
+  });
+
   it("an empty repo (409) is quiet, not a coverage problem", async () => {
     const out = await run({ repos: [repo("e")], candidates: { commits: ["e"] } }, () => json({}, { status: 409 })).result;
     expect(out.activities).toEqual([]);

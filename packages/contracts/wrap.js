@@ -72,6 +72,13 @@ export function validateWrap(w) {
     errors.push("coverage needs state (complete|partial) and label");
   }
   if (!isStr(w.route)) errors.push("route required");
+  if (w.activity !== undefined) {
+    const a = w.activity;
+    const count = (value) => Number.isSafeInteger(value) && value >= 0;
+    if (!isObj(a) || !count(a.activeDays) || !count(a.repositories) || !isObj(a.counts) || !Object.values(a.counts).every(count)) {
+      errors.push("activity needs non-negative counts");
+    }
+  }
 
   const receipts = Array.isArray(w.receipts) ? w.receipts : (errors.push("receipts must be an array"), []);
   const receiptIds = uniqueIds(receipts, "receipt", errors);
@@ -88,6 +95,7 @@ export function validateWrap(w) {
   for (const s of scenes) {
     if (!isObj(s)) continue;
     if (!isStr(s.text)) errors.push(`scene ${s.id} needs text`);
+    if (s.caption !== undefined && !isStr(s.caption)) errors.push(`scene ${s.id} needs a valid caption`);
     if (!isStr(s.visual)) errors.push(`scene ${s.id} needs a visual`);
     checkRefs(s.receiptIds, `scene ${s.id}`, receiptIds, errors);
   }

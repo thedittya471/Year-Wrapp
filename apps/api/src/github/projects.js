@@ -32,7 +32,11 @@ export async function collectProjects(session, { profile, repos, candidates, own
   }
 
   // Commits
-  const targets = candidates.commits.map((id) => byId.get(id)).filter(Boolean);
+  const recentlyPushed = owned
+    .filter((repo) => repo.defaultBranch && repo.pushedAt >= window.start)
+    .sort((a, b) => b.pushedAt.localeCompare(a.pushedAt));
+  const targets = [...new Set([...candidates.commits, ...recentlyPushed.map((repo) => repo.id)])]
+    .map((id) => byId.get(id)).filter(Boolean);
   const inspect = window.empty ? [] : targets.slice(0, maxRepos);
   if (targets.length > inspect.length && !window.empty) problems.push({ reason: "repo_cap", repoIds: targets.slice(maxRepos).map((r) => r.id) });
 

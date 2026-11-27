@@ -70,6 +70,11 @@ function evaluate({ items, profile }, projectsComplete) {
   if (opened.length) { const p = [...opened].sort(strongest)[0]; add("pov-you-hit-send", [p], { repo: p.repo, dates: [p.at], openSource: osi(p) }, dates(opened)); }
   if (reviews.length) { const r = reviews[0]; add("second-pair-of-eyes", [r], { repo: r.repo, dates: [r.at] }, dates(reviews)); }
 
+  if (!earned.length) {
+    const pick = items.find((i) => i.kind === "commit_authored" || (i.kind === "pr_merged" && !external(i, profile)));
+    if (pick) add("highlight-reel", [pick], { text: ITEM_TEXT[pick.kind](pick) }, dates([pick]));
+  }
+
   // Votes per route: distinct active dates across all eligible stories, each date once per route.
   const votes = { builder: new Set(), "open-source": new Set() };
   for (const c of earned) for (const d of c.voteDates) votes[c.route].add(d);
@@ -142,9 +147,9 @@ export function selectStory(snapshot) {
     ? { text: HOOK_FACT(latest), receiptIds: [rid.get(latest.artifactId)] }
     : { text: HOOK_PLAIN(year, partialYear), receiptIds: [] };
   const scenes = [{ visual: "calendar", ...hook }];
-  for (const e of evidence) scenes.push({ visual: ITEM_VISUAL[e.kind], text: ITEM_TEXT[e.kind](e), receiptIds: [rid.get(e.artifactId)] });
-  scenes.push({ visual: route === "builder" ? "repo" : "pr", text: `${cards[0].title}. ${cards[0].proof}`, receiptIds: cards[0].receiptIds });
+  for (const e of evidence) scenes.push({ visual: ITEM_VISUAL[e.kind], text: ITEM_TEXT[e.kind](e), receiptIds: [rid.get(e.artifactId)], caption: e.artifact.title || e.repo.fullName });
+  scenes.push({ visual: route === "builder" ? "repo" : "pr", text: cards[0].title, caption: cards[0].proof, receiptIds: cards[0].receiptIds });
   scenes.forEach((s, n) => { s.id = `s${n + 1}`; });
 
-  return { route, defaultCardId: main.id, cards, scenes: scenes.map(({ id, visual, text, receiptIds }) => ({ id, visual, text, receiptIds })), receipts };
+  return { route, defaultCardId: main.id, cards, scenes, receipts };
 }

@@ -14,7 +14,8 @@ pnpm test        # no GitHub credential needed
 ## Run the API
 
 ```sh
-cp apps/api/.env.example apps/api/.env   # git-ignored; fill in GITHUB_TOKEN
+cp .env.example .env                       # git-ignored; fill in GITHUB_TOKEN
+ln -s ../../.env apps/api/.env; ln -s ../../.env apps/web/.env.local   # both apps read the root file
 pnpm --filter @wrap/api start            # or `dev` for watch mode
 ```
 

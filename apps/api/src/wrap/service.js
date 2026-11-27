@@ -3,7 +3,7 @@ import { collectCollaboration } from "../github/collaboration.js";
 import { GithubError } from "../github/client.js";
 import { collectProjects } from "../github/projects.js";
 import { discover, ProfileError } from "../github/discover.js";
-import { buildSnapshot, isComplete, RULES_VERSION, SCOPE_VERSION } from "./snapshot.js";
+import { activeDates, buildSnapshot, isComplete, RULES_VERSION, SCOPE_VERSION } from "./snapshot.js";
 import { selectStory } from "./select-story.js";
 import { beforeAccount } from "./window.js";
 
@@ -16,12 +16,21 @@ const label = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "long"
 function publicWrap(snapshot, story, window) {
   const asOf = dayBefore(window.end);
   const complete = isComplete(snapshot);
+  const counts = Object.fromEntries(snapshot.activities.reduce((totals, { kind }) => {
+    totals.set(kind, (totals.get(kind) ?? 0) + 1);
+    return totals;
+  }, new Map()));
   return {
     username: snapshot.profile.login, year: snapshot.year, asOf,
     coverage: complete
       ? { state: "complete", label: `Public activity through ${label(`${asOf}T00:00:00Z`)} (UTC)` }
       : { state: "partial", label: "Some public activity could not be fully checked" },
     route: story.route, scenes: story.scenes,
+    activity: {
+      activeDays: activeDates(snapshot).length,
+      repositories: new Set(snapshot.activities.map(({ repoId }) => repoId)).size,
+      counts,
+    },
     cards: story.cards.map(({ id, title, proof, receiptIds }) => ({ id, title, proof, receiptIds })),
     defaultCardId: story.defaultCardId, receipts: story.receipts,
   };
@@ -46,7 +55,7 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
       if (!(e instanceof GithubError) || ["auth", "rate_limited"].includes(e.kind)) throw e; // shared failure: not an empty year
       return { failed: e.reason };
     });
-    const input = { profile: discovery.profile, repos: discovery.repos, candidates: discovery.candidates, ownedRepoIds: discovery.ownedRepoIds, window };
+    const input = { profile: discovery.profile, repos: discovery.repos, candidates: discovery.candidates, ownedRepoIds: discovery.ownedRepoIds, window, maxRepos: config.github.maxRepos };
     const [projects, collaboration] = await Promise.all([
       guard(collectProjects(session, input)),
       guard(collectCollaboration(session, { profile: discovery.profile, window, repos: discovery.repos })),

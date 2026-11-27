@@ -9,7 +9,12 @@ try {
   process.exit(1);
 }
 
-const server = createApp({ config }).listen(config.port, () => {
+const server = createApp({ config }).listen(config.port, (error) => {
+  if (error) {
+    console.error(`API could not listen on port ${config.port}: ${error.code ?? error.message}`);
+    process.exitCode = 1;
+    return;
+  }
   console.log(`API listening on port ${server.address().port}`);
 });
 

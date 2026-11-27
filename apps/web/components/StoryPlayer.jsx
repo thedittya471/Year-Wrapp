@@ -1,29 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./StoryPlayer.module.css";
 
-const ICONS = {
-  calendar: <path d="M4 7h16v13H4zM4 11h16M8 4v4M16 4v4" />,
-  repo: <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
-  pr: <path d="M6 4v16M6 8a2 2 0 1 0 0-.01M18 20a2 2 0 1 0 0-.01M18 16V9a3 3 0 0 0-3-3h-3m0 0 2-2m-2 2 2 2" />,
-  desk: <path d="M3 10h18M5 10v9M19 10v9M7 10V6h10v4" />,
-};
+const METRICS = [
+  ["commit_authored", "Commits"], ["pr_opened", "PRs opened"], ["pr_merged", "PRs merged"],
+  ["issue_opened", "Issues opened"], ["review_submitted", "Reviews"], ["repo_created", "Repos created"],
+];
 
-// An unfamiliar visual kind has no icon: the plain-text treatment still shows the scene.
-function Visual({ kind }) {
-  const icon = ICONS[kind];
-  return (
-    <div className={styles.visual} data-visual={icon ? kind : "plain"} aria-hidden="true">
-      {icon && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>}
-    </div>
-  );
-}
-
-function ReceiptLink({ r }) {
+function ReceiptLink({ r, compact = false }) {
   return (
     <a href={r.url} target="_blank" rel="noopener noreferrer">
-      {r.title} <span className={styles.date}>({r.date})</span>
+      {compact ? <span className="sr-only">{r.title} · </span> : r.title}
+      <span className={styles.date}>{compact ? r.date : ` (${r.date})`}</span>
       <span className="sr-only"> opens in a new tab</span>
     </a>
   );
@@ -31,6 +20,7 @@ function ReceiptLink({ r }) {
 
 export default function StoryPlayer({ wrap, ending = null }) {
   const [index, setIndex] = useState(0);
+  const touchStart = useRef(null);
   const [receiptsOpen, setReceiptsOpen] = useState(false);
   const last = wrap.scenes.length - 1;
   const scene = wrap.scenes[index];
@@ -58,15 +48,35 @@ export default function StoryPlayer({ wrap, ending = null }) {
         {wrap.scenes.map((s, n) => <span key={s.id} className={n <= index ? styles.done : styles.todo} />)}
       </div>
 
-      <div key={scene.id} className={styles.scene} aria-live="polite">
-        <Visual kind={scene.visual} />
-        <p className={styles.headline}>{scene.text}</p>
-        {sceneReceipts.length > 0 && (
-          <p className={styles.source}>Source: {sceneReceipts.map((r, n) => <span key={r.id}>{n > 0 && ", "}<ReceiptLink r={r} /></span>)}</p>
-        )}
+      <div key={scene.id} className={styles.scene} data-visual={scene.visual} aria-live="polite"
+        onTouchStart={(e) => {
+          if (e.touches.length !== 1 || e.target.closest("a")) { touchStart.current = null; return; }
+          const { clientX: x, clientY: y } = e.touches[0];
+          touchStart.current = { x, y };
+        }}
+        onTouchCancel={() => { touchStart.current = null; }}
+        onTouchEnd={(e) => {
+          const start = touchStart.current;
+          touchStart.current = null;
+          if (!start || e.touches.length) return;
+          const { clientX, clientY } = e.changedTouches[0];
+          const dx = clientX - start.x;
+          if (Math.abs(dx) < 45 || Math.abs(dx) <= Math.abs(clientY - start.y)) return;
+          if (dx < 0) next();
+          else prev();
+        }}>
+        <div className={styles.visual} aria-hidden="true" />
+        <div className={styles.copy}>
+          <p className={styles.identity}>@{wrap.username} <span>{wrap.year}</span></p>
+          <h3 className={styles.headline}>{scene.text}</h3>
+          {scene.caption && <p className={styles.caption}>{scene.caption}</p>}
+          {sceneReceipts.length > 0 && (
+            <p className={styles.source}>
+              View on GitHub · {sceneReceipts.map((r, n) => <span key={r.id}>{n > 0 && " · "}<ReceiptLink r={r} compact /></span>)}
+            </p>
+          )}
+        </div>
       </div>
-
-      {ending && <div hidden={index !== last}>{ending}</div>} {/* always mounted so the chosen card survives stepping back */}
 
       <div className={styles.controls}>
         <button type="button" onClick={prev} disabled={index === 0}>Previous</button>
@@ -76,6 +86,22 @@ export default function StoryPlayer({ wrap, ending = null }) {
           Receipts ({wrap.receipts.length})
         </button>
       </div>
+
+      {ending && <div hidden={index !== last}>{ending}</div>}
+
+      {index === 0 && wrap.activity?.activeDays > 0 && (
+        <details className={styles.receipts}>
+          <summary>Observed public activity</summary>
+          <dl className={styles.metrics}>
+            {[
+              [wrap.activity.activeDays, "Active days"], [wrap.activity.repositories, "Repositories"],
+              ...METRICS.map(([kind, label]) => [wrap.activity.counts[kind], label]),
+            ].filter(([value]) => value > 0).map(([value, label]) => (
+              <div key={label}><dt>{label}</dt><dd>{value.toLocaleString()}</dd></div>
+            ))}
+          </dl>
+        </details>
+      )}
 
       {receiptsOpen && (
         <div id="receipts" className={styles.receipts}>

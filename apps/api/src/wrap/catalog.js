@@ -11,7 +11,7 @@ export const CARDS = {
   "wait-i-made-that": { route: "builder", priority: 1, title: "Wait, I Made That?",
     proof: (p) => `Changes to ${name(p.repo)} on ${day(p.dates[0])} and ${day(p.dates[1])}.` },
   "side-quest-had-lore": { route: "builder", priority: 2, title: "Side Quest Had Lore",
-    proof: (p) => `Started work in ${p.repos.length} different projects: ${p.repos.map(name).join(", ")}.` },
+    proof: (p) => `Worked across ${p.repos.length} different projects: ${p.repos.map(name).join(", ")}.` },
   "highlight-reel": { route: "builder", priority: 3, title: "The Highlight Reel",
     proof: (p) => p.text },
   "repo-on-standby": { route: "builder", priority: 4, title: "Repo on Standby",
@@ -40,10 +40,10 @@ export const NEUTRAL_TEXT = (year) => `No public activity found for ${year}. Pic
 
 export const ITEM_TEXT = {
   repo_created: (i) => `${day(i.at)}: you created ${name(i.repo)}.`,
-  commit_authored: (i) => `${day(i.at)}: you changed ${name(i.repo)}: “${i.artifact.title}”.`,
-  pr_opened: (i) => `${day(i.at)}: you opened a pull request on ${name(i.repo)}: “${i.artifact.title}”.`,
-  pr_merged: (i) => `${day(i.at)}: your pull request on ${name(i.repo)} was merged: “${i.artifact.title}”.`,
-  issue_opened: (i) => `${day(i.at)}: you opened an issue on ${name(i.repo)}: “${i.artifact.title}”.`,
+  commit_authored: (i) => `${day(i.at)}: you changed ${name(i.repo)}.`,
+  pr_opened: (i) => `${day(i.at)}: you opened a pull request on ${name(i.repo)}.`,
+  pr_merged: (i) => `${day(i.at)}: your pull request on ${name(i.repo)} was merged.`,
+  issue_opened: (i) => `${day(i.at)}: you opened an issue on ${name(i.repo)}.`,
   review_submitted: (i) => `${day(i.at)}: you submitted a review on ${name(i.repo)}.`,
 };
 export const ITEM_VISUAL = { repo_created: "repo", commit_authored: "repo", pr_opened: "pr", pr_merged: "pr", issue_opened: "repo", review_submitted: "pr" };

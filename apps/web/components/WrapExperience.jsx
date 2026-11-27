@@ -85,7 +85,7 @@ function Result({ wrap, onYear }) {
           </select>
         </label>
       )}
-      {wrap.coverage.state === "partial" && <p className="notice">Limited coverage: some public activity couldn’t be fully checked, so this recap shows only what was verified.</p>}
+      {wrap.coverage.state === "partial" && <p className="notice">Limited coverage. This recap shows verified public activity from the sources we could check.</p>}
       <StoryPlayer key={`${wrap.username}-${wrap.year}`} wrap={wrap} ending={<ShareCard wrap={wrap} />} />
     </section>
   );

@@ -6,6 +6,8 @@ const MAX_REVIEW_PRS = 10; // PRs whose reviews are inspected
 
 const inWindow = (w, iso) => iso >= w.start && iso < w.end;
 const iso = (s) => new Date(s).toISOString();
+const isPublic = (repo) => repo?.private === false && (!repo.visibility || repo.visibility === "public");
+const searchRepoName = (item) => new URL(item.repository_url).pathname.split("/").slice(2).join("/");
 
 /** External = base repo owned by someone else. openSource needs a public repo AND an approved SPDX ID. */
 export function classifyRepo(repo, profile) {
@@ -58,11 +60,11 @@ export async function collectCollaboration(session, { profile, window, repos = [
   }
 
   async function repoFor(item) {
-    const name = new URL(item.repository_url).pathname.split("/").slice(2).join("/");
+    const name = searchRepoName(item);
     const known = byName.get(name.toLowerCase());
     if (known) return known;
     const raw = await session.rest(`/repos/${name.split("/").map(encodeURIComponent).join("/")}`);
-    return raw.private === false ? addRepo(repoRecord(raw, checkedAt)) : null;
+    return isPublic(raw) ? addRepo(repoRecord(raw, checkedAt)) : null;
   }
 
   if (!window.empty) {
@@ -75,15 +77,23 @@ export async function collectCollaboration(session, { profile, window, repos = [
     if (list.length > maxPrs) note("pr_cap", "prs");
     for (const item of list.slice(0, maxPrs)) {
       await step("pr_detail", async () => {
-        let pr;
-        try {
-          pr = await session.rest(new URL(item.pull_request.url).pathname);
-        } catch (err) {
-          if (err instanceof GithubError && ["not_found", "forbidden"].includes(err.kind)) return note("inaccessible_details", "pr_detail");
-          throw err;
+        // Search already carries the dates on most hits. Reuse them when discovery verified the base repo.
+        const known = item.repository_url && byName.get(searchRepoName(item).toLowerCase());
+        let pr = item;
+        let base = known;
+        if (known?.visibility === "public" && item.created_at && Object.hasOwn(item.pull_request, "merged_at") && typeof item.draft === "boolean") {
+          if (item.user?.node_id !== profile.id) return;
+          pr = { ...item, merged_at: item.pull_request.merged_at };
+        } else {
+          try {
+            pr = await session.rest(new URL(item.pull_request.url).pathname);
+          } catch (err) {
+            if (err instanceof GithubError && ["not_found", "forbidden"].includes(err.kind)) return note("inaccessible_details", "pr_detail");
+            throw err;
+          }
+          if (pr.user?.node_id !== profile.id || !isPublic(pr.base?.repo)) return;
+          base = addRepo(repoRecord(pr.base.repo, checkedAt));
         }
-        if (pr.user?.node_id !== profile.id || pr.base.repo.private !== false) return; // not authored by them / not public
-        const base = addRepo(repoRecord(pr.base.repo, checkedAt));
         const id = pr.node_id;
         artifacts.set(id, { id, kind: "pr", repoId: base.id, actorId: profile.id, url: pr.html_url, title: pr.title,
           openedAt: iso(pr.created_at), mergedAt: pr.merged_at ? iso(pr.merged_at) : null, closedAt: pr.closed_at ? iso(pr.closed_at) : null,

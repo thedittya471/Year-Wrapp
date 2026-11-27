@@ -10,6 +10,7 @@ const send = (res, status, error) => {
 export function wrapRouter({ config, clock, getWrap, limiters }) {
   const router = Router();
   router.get("/api/wrap", async (req, res, next) => {
+    res.set("Cache-Control", "no-store");
     try {
       for (const [name, key] of [["perIp", req.ip], ["global", "*"]]) {
         const hit = limiters[name].hit(key);
