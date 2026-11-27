@@ -16,4 +16,5 @@ export default [
     settings: { react: { version: "detect" } },
   },
   { files: ["apps/web/**/*.{js,jsx}"], ...react.configs.flat["jsx-runtime"] },
+  { files: ["apps/web/**/*.{js,jsx}"], rules: { "react/prop-types": "off" } }, // plain JS app: no PropTypes
 ];

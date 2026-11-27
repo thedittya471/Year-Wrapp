@@ -1,0 +1,13 @@
+:root {
+  color-scheme: light dark;
+  --bg: #0f1115;
+  --fg: #f3f4f6;
+  --muted: #a7adb8;
+  --accent: #7ee787;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); min-height: 100vh; }
+main { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem; }
+h1 { margin: 0 0 0.5rem; font-size: 2.25rem; }
+p { color: var(--muted); line-height: 1.5; }
