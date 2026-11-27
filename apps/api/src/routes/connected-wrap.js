@@ -1,5 +1,6 @@
 import { createGithubClient, GithubError } from "../github/client.js";
 import { collectConnected } from "../github/connected.js";
+import { parseTimeZone } from "../wrap/analytics.js";
 import { createLimiter } from "../wrap/cache.js";
 import { collectPublicSnapshot, serializeWrap } from "../wrap/service.js";
 import { buildSnapshot } from "../wrap/snapshot.js";
@@ -14,7 +15,9 @@ export function connectedWrap({ auth, config, clock, fetch }) {
     if (req.get("origin") !== config.connected.frontendOrigin) return fail(403, "ORIGIN_NOT_ALLOWED", "Open the wrap from its website.");
     const current = auth.session(req);
     if (!current) return fail(401, "GITHUB_CONNECT_REQUIRED", "Connect GitHub to see your private wrap.");
-    if (Object.keys(req.query).some((key) => key !== "year")) return fail(400, "INVALID_YEAR", "Choose a released year.");
+    if (Object.keys(req.query).some((key) => !["year", "tz"].includes(key))) return fail(400, "INVALID_YEAR", "Choose a released year.");
+    const timeZone = parseTimeZone(req.query.tz);
+    if (timeZone === false) return fail(400, "INVALID_TIMEZONE", "Choose a valid time zone.");
     const parsed = parseLookup({ username: current.profile.login, year: req.query.year }, config.releasedYears);
     if (parsed.error) return res.status(400).json(parsed.error);
     const { username, year } = parsed.value;
@@ -34,7 +37,7 @@ export function connectedWrap({ auth, config, clock, fetch }) {
       const snapshot = buildSnapshot({
         year, window, collectedAt: clock().toISOString(),
         discovery: {
-          profile: current.profile, restricted: publicEvidence?.restricted,
+          profile: current.profile, restricted: publicEvidence?.restricted, calendar: publicEvidence?.calendar,
           repos: [...(publicEvidence?.repos ?? []), ...connected.repos],
           coverage: [...(publicEvidence?.coverage ?? [])],
         },
@@ -48,7 +51,7 @@ export function connectedWrap({ auth, config, clock, fetch }) {
       snapshot.coverage.push(connected.coverage);
       // A separate public request supplies downloadable share cards.
       const story = selectStory(snapshot);
-      const wrap = serializeWrap(snapshot, { ...story, cards: [], defaultCardId: null }, window);
+      const wrap = serializeWrap(snapshot, { ...story, cards: [], defaultCardId: null }, window, timeZone);
       wrap.coverage.label = `Public and authorized activity through ${wrap.asOf} (UTC)`;
       return res.json({ ...wrap, releasedYears: config.releasedYears, scope: "connected", authorizedRepoCount: connected.authorizedCount });
     } catch (error) {

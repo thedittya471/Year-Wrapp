@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { parseTimeZone } from "../wrap/analytics.js";
 import { parseLookup, computeWindow } from "../wrap/window.js";
 
 const send = (res, status, error) => {
@@ -19,7 +20,9 @@ export function wrapRouter({ config, clock, getWrap, limiters }) {
       const parsed = parseLookup(req.query, config.releasedYears);
       if (parsed.error) return send(res, 400, parsed.error);
       const { username, year } = parsed.value;
-      const out = await getWrap({ username, year, window: computeWindow(year, clock()), releasedYears: config.releasedYears });
+      const timeZone = parseTimeZone(req.query.tz);
+      if (timeZone === false) return send(res, 400, { code: "INVALID_TIMEZONE", message: "Choose a valid time zone." });
+      const out = await getWrap({ timeZone, username, year, window: computeWindow(year, clock()), releasedYears: config.releasedYears });
       return out.status === 200 ? res.json(out.body) : send(res, out.status, out.body.error);
     } catch (err) {
       next(err);

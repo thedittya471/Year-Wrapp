@@ -10,6 +10,9 @@ export const VISUALS = ["calendar", "repo", "pr", "desk"];
 export const COVERAGE_STATES = ["complete", "partial"];
 export const ERROR_CODES = [
   "INVALID_USERNAME", // 400, field: username
+  "INVALID_TIMEZONE",
+  "GITHUB_CONNECT_REQUIRED",
+  "ORIGIN_NOT_ALLOWED",
   "INVALID_YEAR", // 400, field: year
   "YEAR_UNAVAILABLE", // 400, field: year
   "YEAR_BEFORE_ACCOUNT", // 400, field: year (account did not exist yet)
@@ -77,6 +80,15 @@ export function validateWrap(w) {
     const count = (value) => Number.isSafeInteger(value) && value >= 0;
     if (!isObj(a) || !count(a.activeDays) || !count(a.repositories) || !isObj(a.counts) || !Object.values(a.counts).every(count)) {
       errors.push("activity needs non-negative counts");
+    } else {
+      const list = (items, field) => Array.isArray(items) && items.length <= 5 && items.every((item) => isObj(item) && isStr(item.name) && count(item[field]));
+      if (a.activeWeeks !== undefined && !count(a.activeWeeks)) errors.push("active weeks must be a count");
+      if (a.topRepos !== undefined && !list(a.topRepos, "activeDays")) errors.push("invalid top projects");
+      if (a.languages !== undefined && !list(a.languages, "repositories")) errors.push("invalid languages");
+      if (a.calendar !== undefined && (!isObj(a.calendar) || !count(a.calendar.contributions) ||
+          (a.calendar.restrictedContributions !== undefined && !count(a.calendar.restrictedContributions)))) errors.push("invalid calendar counts");
+      if (a.rhythm !== undefined && (!isObj(a.rhythm) || !isStr(a.rhythm.timeZone) ||
+          !count(a.rhythm.commitDays) || !count(a.rhythm.nightDays) || a.rhythm.nightDays > a.rhythm.commitDays)) errors.push("invalid rhythm");
     }
   }
 

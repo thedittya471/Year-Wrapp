@@ -18,7 +18,7 @@ export function classifyRepo(repo, profile) {
 const repoRecord = (r, checkedAt) => ({
   id: r.node_id, ownerId: r.owner.node_id, fullName: r.full_name, url: r.html_url, visibility: "public", fork: r.fork,
   defaultBranch: r.default_branch ?? null, license: r.license?.spdx_id && !["NOASSERTION", "OTHER"].includes(r.license.spdx_id) ? r.license.spdx_id : null,
-  licenseCheckedAt: checkedAt, createdAt: r.created_at,
+  licenseCheckedAt: checkedAt, createdAt: r.created_at, language: r.language ?? null,
 });
 
 /**

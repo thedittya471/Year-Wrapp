@@ -4,7 +4,7 @@ import { GithubError } from "./client.js";
 // nothing here produces dated artifacts.
 
 const CAP = 100; // grouped repositories requested per contribution type
-const REPO = "id nameWithOwner url isFork isPrivate visibility createdAt owner { id } defaultBranchRef { name } licenseInfo { spdxId }";
+const REPO = "id nameWithOwner url isFork isPrivate visibility createdAt primaryLanguage { name } owner { id } defaultBranchRef { name } licenseInfo { spdxId }";
 const BY_REPO = (field) => `${field}(maxRepositories: ${CAP}) { repository { ${REPO} } }`;
 
 export const PROFILE_QUERY = `query($login: String!, $from: DateTime!, $to: DateTime!) {
@@ -14,6 +14,8 @@ export const PROFILE_QUERY = `query($login: String!, $from: DateTime!, $to: Date
       createdAt
       contributionsCollection(from: $from, to: $to) {
         hasAnyRestrictedContributions
+        restrictedContributionsCount
+        contributionCalendar { totalContributions }
         ${BY_REPO("commitContributionsByRepository")}
         ${BY_REPO("pullRequestContributionsByRepository")}
         ${BY_REPO("issueContributionsByRepository")}
@@ -42,19 +44,19 @@ const license = (spdx) => (spdx && spdx !== "NOASSERTION" && spdx !== "OTHER" ? 
 function fromGraphql(r, checkedAt) {
   if (r.isPrivate !== false || (r.visibility && r.visibility !== "PUBLIC")) return null; // only explicitly public repos
   return { id: r.id, ownerId: r.owner.id, fullName: r.nameWithOwner, url: r.url, visibility: "public", fork: r.isFork,
-    defaultBranch: r.defaultBranchRef?.name ?? null, license: license(r.licenseInfo?.spdxId), licenseCheckedAt: checkedAt, createdAt: r.createdAt };
+    defaultBranch: r.defaultBranchRef?.name ?? null, license: license(r.licenseInfo?.spdxId), licenseCheckedAt: checkedAt, createdAt: r.createdAt, language: r.primaryLanguage?.name ?? null };
 }
 
 function fromRest(r, checkedAt) {
   if (r.private !== false || (r.visibility && r.visibility !== "public")) return null;
   return { id: r.node_id, ownerId: r.owner.node_id, fullName: r.full_name, url: r.html_url, visibility: "public", fork: r.fork,
-    defaultBranch: r.default_branch ?? null, license: license(r.license?.spdx_id), licenseCheckedAt: checkedAt, createdAt: r.created_at, pushedAt: r.pushed_at };
+    defaultBranch: r.default_branch ?? null, license: license(r.license?.spdx_id), licenseCheckedAt: checkedAt, createdAt: r.created_at, pushedAt: r.pushed_at, language: r.language ?? null };
 }
 
 /** session = github client lookup(). Returns { profile, restricted, repos, candidates, ownedRepoIds, coverage }. */
 export async function discover(session, { username, window, now = () => new Date() }) {
   const checkedAt = now().toISOString();
-  const { data, errors } = await session.graphql(PROFILE_QUERY, { login: username, from: window.start, to: window.end });
+  const { data, errors } = await session.graphql(PROFILE_QUERY, { login: username, from: window.start, to: window.empty ? window.end : new Date(Date.parse(window.end) - 1000).toISOString() });
   const owner = data.repositoryOwner;
   if (!owner) {
     if (errors.some((error) => error.type !== "NOT_FOUND")) throw new GithubError("bad_response");
@@ -106,5 +108,10 @@ export async function discover(session, { username, window, now = () => new Date
     coverage.push({ source: "owned_repos", state: "unknown", reason: err.reason ?? err.kind });
   }
 
-  return { profile, restricted: cc?.hasAnyRestrictedContributions === true, repos: [...repos.values()], candidates, ownedRepoIds: [...new Set(ownedRepoIds)], coverage };
+  const count = cc?.contributionCalendar?.totalContributions;
+  const restricted = cc?.restrictedContributionsCount;
+  const calendar = Number.isSafeInteger(count) && !window.empty
+    ? { contributions: count, ...(Number.isSafeInteger(restricted) && restricted > 0 && { restrictedContributions: restricted }) }
+    : null;
+  return { profile, calendar, restricted: cc?.hasAnyRestrictedContributions === true, repos: [...repos.values()], candidates, ownedRepoIds: [...new Set(ownedRepoIds)], coverage };
 }
