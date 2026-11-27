@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.next/
+out/
+coverage/
+test-results/
+playwright-report/
+
+tasks/
+CLAUDE.md
