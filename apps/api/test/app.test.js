@@ -25,7 +25,8 @@ describe("health", () => {
 describe("loadConfig", () => {
   const good = { PORT: "4000", FRONTEND_ORIGIN: "http://localhost:3000", GITHUB_TOKEN: "secret-token" };
   it("reads valid settings", () => {
-    expect(loadConfig(good)).toEqual({ port: 4000, frontendOrigin: "http://localhost:3000", githubToken: "secret-token", releasedYears: [2026] });
+    expect(loadConfig(good)).toMatchObject({ port: 4000, frontendOrigins: ["http://localhost:3000"], githubToken: "secret-token", releasedYears: [2026] });
+    expect(loadConfig({ ...good, FRONTEND_ORIGIN: "https://a.com, http://localhost:3000" }).frontendOrigins).toEqual(["https://a.com", "http://localhost:3000"]);
     expect(loadConfig({ ...good, PORT: undefined }).port).toBe(3001);
   });
   it("names each missing or bad setting without printing values", () => {

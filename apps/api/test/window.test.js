@@ -80,7 +80,7 @@ describe("computeWindow", () => {
 describe("route", () => {
   const run = async (clock, releasedYears, search) => {
     const calls = [];
-    const config = { releasedYears };
+    const config = { releasedYears, throttle: { perIpPerMinute: 100, globalPerMinute: 100 } };
     const app = createApp({ config, clock: () => at(clock), getWrap: async (a) => (calls.push(a), { ok: true }) });
     const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
     const res = await fetch(`http://127.0.0.1:${server.address().port}/api/wrap${search}`);

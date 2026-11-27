@@ -15,6 +15,7 @@ export const ERROR_CODES = [
   "USER_NOT_FOUND", // 404, field: username
   "RATE_LIMITED", // 429, retryAt when known
   "UPSTREAM_UNAVAILABLE", // 503, retryAt when known
+  "INTERNAL_ERROR", // 500
 ];
 
 const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);

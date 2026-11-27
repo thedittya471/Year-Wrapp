@@ -27,7 +27,7 @@ const dates = (list) => [...new Set(list.map((i) => date(i.at)))].sort();
 // strongest-first ordering for external PR cards: licensed repo, then later date, then ID
 const strongest = (a, b) => Number(osi(b)) - Number(osi(a)) || cmp(b.at, a.at) || cmp(a.artifactId, b.artifactId);
 
-function evaluate({ items, profile }) {
+function evaluate({ items, profile }, projectsComplete) {
   const earned = [];
   const add = (id, evidence, params, voteDates) => earned.push({ id, ...CARDS[id], evidence, params, voteDates });
 
@@ -56,7 +56,8 @@ function evaluate({ items, profile }) {
     const pick = [...commits, ...issues, ...looseReviews].sort(chrono)[0];
     if (pick) add("highlight-reel", [pick], { text: `${ITEM_TEXT[pick.kind](pick)}` }, dates([pick]));
   }
-  const standby = items.filter((i) => i.kind === "repo_created" && ownedRepo(i, profile) && !byRepo.has(i.repoId));
+  // "setup only" is a claim about commits, so it needs the commit source to have completed
+  const standby = !projectsComplete ? [] : items.filter((i) => i.kind === "repo_created" && ownedRepo(i, profile) && !byRepo.has(i.repoId));
   if (standby.length) add("repo-on-standby", [standby[0]], { repo: standby[0].repo, dates: [standby[0].at] }, dates(standby));
 
   // Open Source: classified by the base repo, never by public visibility alone
@@ -115,7 +116,7 @@ function quietStory(snapshot, year) {
 
 export function selectStory(snapshot) {
   const year = snapshot.year;
-  const { earned, votes } = evaluate(index(snapshot));
+  const { earned, votes } = evaluate(index(snapshot), snapshot.coverage.some((c) => c.source === "projects" && c.state === "complete"));
   const route = chooseRoute(earned, votes);
   if (route === "quiet") return quietStory(snapshot, year);
 

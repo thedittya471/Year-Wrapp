@@ -141,6 +141,21 @@ describe("route tie-breaks", () => {
   });
 });
 
+describe("setup-only repo", () => {
+  const setup = () => {
+    const s = snapshotAt(history("ada-returns"), "2026-11-28");
+    return { ...s, artifacts: s.artifacts.filter((a) => a.kind === "repo"), activities: s.activities.filter((a) => a.kind === "repo_created") };
+  };
+  it("earns Repo on Standby when the commit source completed", () => {
+    expect(selectStory(setup())).toMatchObject({ route: "builder", defaultCardId: "repo-on-standby" });
+  });
+  it("does not claim setup-only when the commit source is incomplete", () => {
+    const s = setup();
+    const story = selectStory({ ...s, coverage: s.coverage.map((c) => (c.source === "projects" ? { ...c, state: "incomplete", reason: "page_cap" } : c)) });
+    expect(story.defaultCardId).toBe("quiet-window");
+  });
+});
+
 describe("partial lookup", () => {
   it("one strong artifact still gets a factual card, with no ranking claims", () => {
     const s = snapshotAt(history("cy-contributes"), "2026-11-28");
