@@ -11,3 +11,16 @@ body { margin: 0; background: var(--bg); color: var(--fg); min-height: 100vh; }
 main { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem; }
 h1 { margin: 0 0 0.5rem; font-size: 2.25rem; }
 p { color: var(--muted); line-height: 1.5; }
+.experience { margin-top: 1.5rem; }
+label { display: block; margin-bottom: 0.4rem; font-weight: 600; }
+.row { display: flex; gap: 0.5rem; }
+input, select, button { font: inherit; border-radius: 0.5rem; border: 1px solid #3b4252; padding: 0.6rem 0.8rem; background: #181b22; color: var(--fg); }
+input { flex: 1; min-width: 0; }
+button { background: var(--accent); color: #0b1a0f; border-color: transparent; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: default; }
+button.link { background: none; color: var(--accent); border: 0; padding: 0; text-decoration: underline; }
+:focus-visible { outline: 3px solid #79c0ff; outline-offset: 2px; }
+.note { font-size: 0.9rem; }
+.error { color: #ffb4a9; }
+.notice { background: #2a2417; border: 1px solid #5a4a1d; padding: 0.6rem 0.8rem; border-radius: 0.5rem; color: #f0d98a; }
+.result { margin-top: 2rem; }
