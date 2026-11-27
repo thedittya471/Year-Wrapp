@@ -49,3 +49,18 @@ To withdraw an edition, remove it from `RELEASED_YEARS` and restart. Cached entr
 
 Request, page, repo, cache and throttle limits are constants in `apps/api/src/config.js`. They are provisional
 until measured against real profiles (see "Pilot measurements" in `tasks/plan.md`).
+
+## Connected GitHub setup
+
+Create separate GitHub Apps for staging and production. Request read-only Metadata,
+Contents, Pull requests, and Issues. Configure the user authorization callback
+as the exact API URL ending in `/api/github/callback`. Keep HTTPS web and API
+origins on the same site. For local development, use `localhost` for both.
+
+Copy the app's client ID, client secret, slug, and callback URL into the API's
+environment using its environment example. Install the app on selected repos
+for a consenting test account. Organizations can require approval before
+installation. Keep the public lookup token separate. Leave
+`GITHUB_CONNECT_ENABLED=0` until the connected staging checks pass.
+
+[GitHub App authorization](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
