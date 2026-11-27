@@ -66,7 +66,7 @@ export default function StoryPlayer({ wrap, ending = null }) {
         )}
       </div>
 
-      {index === last && ending}
+      {ending && <div hidden={index !== last}>{ending}</div>} {/* always mounted so the chosen card survives stepping back */}
 
       <div className={styles.controls}>
         <button type="button" onClick={prev} disabled={index === 0}>Previous</button>

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createLookup } from "../lib/wrap-api.js";
+import ShareCard from "./ShareCard.jsx";
 import StoryPlayer from "./StoryPlayer.jsx";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
@@ -85,7 +86,7 @@ function Result({ wrap, onYear }) {
         </label>
       )}
       {wrap.coverage.state === "partial" && <p className="notice">Limited coverage: some public activity couldn’t be fully checked, so this recap shows only what was verified.</p>}
-      <StoryPlayer key={`${wrap.username}-${wrap.year}`} wrap={wrap} />
+      <StoryPlayer key={`${wrap.username}-${wrap.year}`} wrap={wrap} ending={<ShareCard wrap={wrap} />} />
     </section>
   );
 }
