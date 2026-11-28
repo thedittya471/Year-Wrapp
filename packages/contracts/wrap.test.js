@@ -56,6 +56,13 @@ describe("validateWrap rejects", () => {
 });
 
 describe("validateWrap accepts", () => {
+  it("accepts optional cadence consistent with the active day count", () => {
+    const add = (w, busiestMonth) => {
+      w.activity = { activeDays: 5, repositories: 1, counts: {}, cadence: { longestStreak: 4, busiestMonth, busiestMonthDays: 3 } };
+    };
+    expect(bad((w) => add(w, 2)).ok).toBe(true);
+    expect(bad((w) => add(w, 13)).errors).toContain("invalid activity cadence");
+  });
   it("a quiet wrap with no cards", () => expect(validateWrap(load("quiet")).ok).toBe(true));
   it("extra fields", () => {
     expect(bad((w) => ((w.newField = 1), (w.scenes[0].extra = "x"), (w.coverage.more = true))).ok).toBe(true);

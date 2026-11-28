@@ -2,12 +2,12 @@
 
 import { useEffect, useRef } from "react";
 
-export default function ExpeditionTerrain({ reduced = false }) {
+export default function ExpeditionTerrain({ colors }) {
   const host = useRef(null);
 
   useEffect(() => {
     const element = host.current;
-    if (!element || reduced) return;
+    if (!element) return;
     const canvas = document.createElement("canvas");
     let context;
     try { context = canvas.getContext("webgl2", { alpha: true, antialias: true }); } catch { return; }
@@ -31,12 +31,12 @@ export default function ExpeditionTerrain({ reduced = false }) {
 
       const core = new THREE.IcosahedronGeometry(1.27, 1);
       const edges = new THREE.WireframeGeometry(core);
-      const lines = new THREE.LineBasicMaterial({ color: 0xd7fb82, transparent: true, opacity: .48 });
-      const surface = new THREE.MeshBasicMaterial({ color: 0x15372b, wireframe: false, transparent: true, opacity: .6 });
+      const lines = new THREE.LineBasicMaterial({ color: colors[2], transparent: true, opacity: .48 });
+      const surface = new THREE.MeshBasicMaterial({ color: colors[0], wireframe: false, transparent: true, opacity: .6 });
       compass.add(new THREE.Mesh(core, surface), new THREE.LineSegments(edges, lines));
 
       const orbit = new THREE.TorusGeometry(1.64, .009, 5, 96);
-      const orbitMaterial = new THREE.MeshBasicMaterial({ color: 0xf4a265 });
+      const orbitMaterial = new THREE.MeshBasicMaterial({ color: colors[1] });
       const rings = new THREE.Group();
       for (const [x, y] of [[.7, .3], [2.1, -.45]]) {
         const ring = new THREE.Mesh(orbit, orbitMaterial);
@@ -86,7 +86,7 @@ export default function ExpeditionTerrain({ reduced = false }) {
       canvas.remove();
     });
     return () => { disposed = true; cleanup?.(); };
-  }, [reduced]);
+  }, [colors]);
 
-  return <div ref={host} className="expedition-terrain" aria-hidden="true" />;
+  return <span ref={host} className="expedition-terrain" aria-hidden="true" />;
 }

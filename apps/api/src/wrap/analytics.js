@@ -16,6 +16,22 @@ function weekOf(iso) {
   return date.toISOString().slice(0, 10);
 }
 
+function describeCadence(days) {
+  const months = Array(12).fill(0);
+  let previous = -Infinity;
+  let run = 0;
+  let longestStreak = 0;
+  for (const day of [...days].sort()) {
+    const utc = Date.parse(`${day}T00:00:00Z`);
+    run = utc - previous === 86_400_000 ? run + 1 : 1;
+    longestStreak = Math.max(longestStreak, run);
+    months[Number(day.slice(5, 7)) - 1]++;
+    previous = utc;
+  }
+  const busiestMonthDays = Math.max(...months);
+  return { longestStreak, busiestMonth: months.indexOf(busiestMonthDays) + 1, busiestMonthDays };
+}
+
 export function summarizeActivity(snapshot, timeZone = null) {
   const counts = new Map();
   const seen = new Set();
@@ -62,6 +78,7 @@ export function summarizeActivity(snapshot, timeZone = null) {
     languages: [...languages].sort(([a, x], [b, y]) => y - x || compare(a, b)).slice(0, 5)
       .map(([name, repositories]) => ({ name, repositories })),
     ...(snapshot.calendar && { calendar: snapshot.calendar }),
+    ...(days.size > 0 && { cadence: describeCadence(days) }),
     ...(local && { rhythm: { timeZone, commitDays: commitDays.size, nightDays: nightDays.size } }),
   };
 }

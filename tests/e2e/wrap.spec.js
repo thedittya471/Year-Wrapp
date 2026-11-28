@@ -16,10 +16,8 @@ const submit = async (page, name) => {
   await page.getByRole("button", { name: "Start" }).click();
 };
 const scene = (page) => page.getByRole("progressbar", { name: "Story progress" });
-const toEnd = async (page) => {
-  const next = page.getByRole("button", { name: "Next" });
-  while (await next.isEnabled()) await next.click();
-};
+const go = (page, number) => page.getByRole("button", { name: `Go to scene ${number}`, exact: true }).click();
+const toEnd = async (page) => go(page, Number(await scene(page).getAttribute("aria-valuemax")));
 const fulfill = (page, body, status = 200) => page.route("**/api/wrap*", (r) => r.fulfill({ status, json: body }));
 
 test("real two-origin public journey: story, receipts, and replay", async ({ page, request }, info) => {
@@ -30,25 +28,25 @@ test("real two-origin public journey: story, receipts, and replay", async ({ pag
   await expect(page.getByRole("link", { name: "Connect GitHub" })).toHaveCount(0);
   expect((await request.get(`${API}/api/github/session`)).status()).toBe(404);
   await submit(page, handle(info, "meera"));
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of 7/);
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of [0-9]+/);
   expect(w.wraps).toBe(1);
 
-  await page.getByRole("button", { name: "Next" }).click();
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 2 of 7");
+  await go(page, 2);
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 2 of [0-9]+/);
   await expect(page.getByRole("heading", { name: "Your year in numbers" })).toBeVisible();
   await expect(page.locator('[data-chapter="activity"] dl')).toContainText("Commits");
   await page.getByRole("button", { name: /Receipts/ }).click();
   await expect(page.locator("#receipts a")).toHaveCount(3);
   await expect(page.locator("#receipts a").first()).toHaveAttribute("href", /^https:\/\/github\.com\//);
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 2 of 7"); // opening receipts keeps the scene
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 2 of [0-9]+/); // opening receipts keeps the scene
 
   await toEnd(page);
   await expect(page.locator('[data-chapter="ending"]')).toBeVisible();
   await expect(page.getByRole("button", { name: "Download PNG" })).toHaveCount(0);
   await expect(page.getByText("Choose your ending")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Replay" }).click();
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 7");
+  await go(page, 1);
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of [0-9]+/);
   expect(w.wraps).toBe(1); // navigation, receipts, and replay use the original response
   expect(slideImages).toEqual([]);
 });
@@ -102,8 +100,7 @@ test("quiet wrap: one scene with navigation disabled", async ({ page }) => {
   await page.goto("/");
   await submit(page, "quiet-dev");
   await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 1");
-  await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Go to scene 1" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Download PNG" })).toHaveCount(0);
 });
 
@@ -211,5 +208,111 @@ test("canceling a lookup restores the username form", async ({ page }) => {
     await expect(scene(page)).toHaveCount(0);
   } finally {
     release();
+  }
+});
+
+test("each slide has a distinct design and automatic colors without playback or palette controls", async ({ page }) => {
+  await fulfill(page, fixture("builder"));
+  await page.goto("/");
+  await submit(page, "meera-builds");
+  const card = page.locator("[data-card-design]");
+  await expect(page.getByLabel("Card palette")).toHaveCount(0);
+  for (const name of ["Previous", "Next", "Replay"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+  }
+  const firstDesign = await card.getAttribute("data-card-design");
+  const region = page.getByRole("region", { name: "Your year in scenes" });
+  const firstColor = await region.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const designs = [firstDesign];
+  const total = Number(await scene(page).getAttribute("aria-valuemax"));
+  for (let n = 2; n <= total; n++) {
+    await go(page, n);
+    designs.push(await card.getAttribute("data-card-design"));
+    if (n === 2) await expect(region).not.toHaveCSS("background-color", firstColor);
+  }
+  expect(new Set(designs).size).toBe(designs.length);
+  await go(page, 1);
+  await expect(card).toHaveAttribute("data-card-design", firstDesign);
+  await expect(region).toHaveCSS("background-color", firstColor);
+});
+
+test("all ten card components render and their local controls respond", async ({ page, isMobile }) => {
+  const wrap = fixture("builder");
+  wrap.scenes = Array.from({ length: 10 }, (_, i) => ({
+    ...wrap.scenes[i % wrap.scenes.length], id: `component-${i}`,
+  }));
+  const actions = {
+    orbit: "Rotate compass", heatmap: "Invert tiles", summit: "Shift terrain", terminal: "Show scene metadata",
+    signal: "Sweep radar", ticket: "Fold stub", blueprint: "Change route", "field-notes": "Mark this page",
+    medal: "Animate badge", aurora: "Shift light",
+  };
+  await fulfill(page, wrap);
+  await page.goto("/");
+  await submit(page, wrap.username);
+  const card = page.locator("[data-card-design]");
+  const visited = new Set();
+  for (let i = 0; i < 10; i++) {
+    const type = await card.getAttribute("data-card-design");
+    visited.add(type);
+    const action = card.getByRole("button", { name: actions[type], exact: true });
+    if (isMobile) await action.tap();
+    else await action.press("Enter");
+    if (["heatmap", "ticket", "field-notes"].includes(type)) await expect(action).toHaveAttribute("aria-pressed", "true");
+    if (type === "terminal") await expect(action).toHaveAttribute("aria-expanded", "true");
+    if (i < 9) await go(page, i + 2);
+  }
+  expect(visited.size).toBe(10);
+});
+
+
+test("mobile swipe turns slides in both directions", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "requires the mobile touch profile");
+  await fulfill(page, fixture("builder"));
+  await page.goto("/");
+  await submit(page, "meera-builds");
+  await expect(scene(page)).toHaveAttribute("aria-valuenow", "1");
+  const devtools = await page.context().newCDPSession(page);
+  const swipe = async (from, to) => {
+    const y = 300;
+    await devtools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from, y }] });
+    await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: (from + to) / 2, y }] });
+    await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: to, y }] });
+    await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  await swipe(280, 120);
+  await expect(scene(page)).toHaveAttribute("aria-valuenow", "2");
+  await swipe(120, 280);
+  await expect(scene(page)).toHaveAttribute("aria-valuenow", "1");
+});
+
+test("slide backgrounds stay still as the story advances", async ({ page }) => {
+  await fulfill(page, fixture("builder"));
+  await page.goto("/");
+  await submit(page, "meera-builds");
+  const backdrop = page.locator('[data-card-design] > div[aria-hidden="true"]');
+  await expect(backdrop).toHaveCSS("animation-name", "none");
+  await go(page, 2);
+  expect(await backdrop.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test("the recap tells stories about consistency, peak months, new projects, and project care", async ({ page }) => {
+  const wrap = fixture("builder");
+  wrap.activity = {
+    activeDays: 8, activeWeeks: 3, repositories: 2,
+    counts: { repo_created: 2, review_submitted: 3, issue_opened: 1 },
+    cadence: { longestStreak: 4, busiestMonth: 8, busiestMonthDays: 5 },
+  };
+  await fulfill(page, wrap);
+  await page.goto("/");
+  await submit(page, wrap.username);
+  for (const [number, title, detail] of [
+    [3, "You kept coming back.", "Consecutive active days"],
+    [4, "You found your stride in August.", "Active days that month"],
+    [5, "You started something new.", "Public repositories created"],
+    [6, "You helped shape the work.", "Reviews submitted"],
+  ]) {
+    await go(page, number);
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await expect(page.getByText(detail, { exact: true })).toBeVisible();
   }
 });

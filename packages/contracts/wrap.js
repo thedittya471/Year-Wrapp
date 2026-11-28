@@ -87,6 +87,13 @@ export function validateWrap(w) {
           (a.calendar.restrictedContributions !== undefined && !count(a.calendar.restrictedContributions)))) errors.push("invalid calendar counts");
       if (a.rhythm !== undefined && (!isObj(a.rhythm) || !isStr(a.rhythm.timeZone) ||
           !count(a.rhythm.commitDays) || !count(a.rhythm.nightDays) || a.rhythm.nightDays > a.rhythm.commitDays)) errors.push("invalid rhythm");
+      const c = a.cadence;
+      if (c !== undefined && (!isObj(c) ||
+          !count(c.longestStreak) || c.longestStreak < 1 || c.longestStreak > a.activeDays ||
+          !count(c.busiestMonth) || c.busiestMonth < 1 || c.busiestMonth > 12 ||
+          !count(c.busiestMonthDays) || c.busiestMonthDays < 1 || c.busiestMonthDays > Math.min(31, a.activeDays))) {
+        errors.push("invalid activity cadence");
+      }
     }
   }
 

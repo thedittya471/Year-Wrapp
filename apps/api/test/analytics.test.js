@@ -16,6 +16,7 @@ it("ranks observed projects by distinct days and keeps calendar and author-date 
     activeDays: 3, activeWeeks: 2, counts: { commit_authored: 3, pr_opened: 1 },
     topRepos: [{ name: "me/z", activeDays: 2 }, { name: "me/a", activeDays: 1 }],
     calendar: { contributions: 80, restrictedContributions: 12 },
+    cadence: { longestStreak: 3, busiestMonth: 3, busiestMonthDays: 3 },
     rhythm: { commitDays: 3, nightDays: 3 },
   });
   expect(report.counts.pr_merged).toBeUndefined();
@@ -23,4 +24,16 @@ it("ranks observed projects by distinct days and keeps calendar and author-date 
   expect(parseTimeZone(["Asia/Kolkata"])).toBe(false);
   expect(parseTimeZone("Unavailable")).toBe(false);
   expect(parseTimeZone("Etc/UTC")).toBe("UTC");
+});
+
+it("counts a streak across months and picks the earliest month when active-day totals tie", () => {
+  const snapshot = {
+    window: { start: "2026-01-01T00:00:00Z", end: "2027-01-01T00:00:00Z" },
+    repos: [],
+    activities: ["02-02", "01-31", "02-01", "01-30", "02-01"].map((date, i) => ({
+      artifactId: String(i), repoId: "r", kind: "issue_opened", occurredAt: `2026-${date}T04:00:00Z`,
+    })),
+  };
+  expect(summarizeActivity(snapshot).cadence).toEqual({ longestStreak: 4, busiestMonth: 1, busiestMonthDays: 2 });
+  expect(summarizeActivity({ ...snapshot, activities: [] }).cadence).toBeUndefined();
 });

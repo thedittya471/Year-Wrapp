@@ -28,6 +28,19 @@ export function storySlides(wrap) {
         ? ` GitHub shows ${activity.calendar.restrictedContributions} restricted contributions as a separate figure.` : ""}`,
     });
   }
+  const cadence = activity?.cadence;
+  if (cadence?.longestStreak >= 2) add("streak", "cadence", "You kept coming back.", {
+    metric: { value: cadence.longestStreak, label: "Consecutive active days" },
+    caption: "Your longest run of observed public GitHub activity, measured in UTC.",
+  });
+  if (cadence?.busiestMonthDays >= 3) {
+    const month = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" })
+      .format(Date.UTC(wrap.year, cadence.busiestMonth - 1, 1));
+    add("season", "season", `You found your stride in ${month}.`, {
+      metric: { value: cadence.busiestMonthDays, label: "Active days that month" },
+      caption: "One of your busiest months by days with observed public activity, measured in UTC.",
+    });
+  }
   if (activity?.topRepos?.length) add("repos", "projects", "The places you returned to.", {
     ranking: activity.topRepos.map(({ name, activeDays }) => ({
       name, value: activeDays, detail: `${activeDays} active ${activeDays === 1 ? "day" : "days"}`,
@@ -39,6 +52,19 @@ export function storySlides(wrap) {
       name, value: repositories, detail: `${repositories} ${repositories === 1 ? "repo" : "repos"}`,
     })),
     caption: "Primary languages across the repositories where we saw activity.",
+  });
+  const created = activity?.counts?.repo_created;
+  if (created > 0) add("launches", "launches", "You started something new.", {
+    metric: { value: created, label: created === 1 ? "Public repository created" : "Public repositories created" },
+    caption: "These are the public repositories we saw you create this year.",
+  });
+  const support = [
+    [activity?.counts?.review_submitted, "Reviews submitted"],
+    [activity?.counts?.issue_opened, "Issues opened"],
+  ].filter(([value]) => value > 0);
+  if (support.length) add("care", "care", "You helped shape the work.", {
+    facts: support,
+    caption: "Public reviews and issues you contributed to the projects we observed.",
   });
   if (activity?.rhythm?.commitDays && !archetypes?.bonus) add("rhythm", "activity", "You found your rhythm.", {
     caption: `Late-night commits on ${activity.rhythm.nightDays} of ${activity.rhythm.commitDays} observed commit days (${activity.rhythm.timeZone}).`,
