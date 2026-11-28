@@ -30,26 +30,6 @@ export function loadConfig(env = process.env, now = new Date()) {
   const githubToken = env.GITHUB_TOKEN;
   if (!githubToken) problems.push("GITHUB_TOKEN is required");
 
-  let connected = null;
-  if (env.GITHUB_CONNECT_ENABLED === "1") {
-    const { GITHUB_APP_CLIENT_ID: clientId, GITHUB_APP_CLIENT_SECRET: clientSecret, GITHUB_APP_CALLBACK_URL: callbackUrl, GITHUB_APP_SLUG: slug } = env;
-    for (const [name, value] of Object.entries({ GITHUB_APP_CLIENT_ID: clientId, GITHUB_APP_CLIENT_SECRET: clientSecret, GITHUB_APP_SLUG: slug })) {
-      if (!value?.trim()) problems.push(`${name} is required for GitHub connection`);
-    }
-    try {
-      const url = new URL(callbackUrl);
-      const local = env.NODE_ENV !== "production" && url.protocol === "http:" && url.hostname === "localhost";
-      if ((!local && url.protocol !== "https:") || url.username || url.password || url.search || url.hash || url.pathname !== "/api/github/callback") throw new Error();
-    } catch {
-      problems.push("GITHUB_APP_CALLBACK_URL must be the API callback at /api/github/callback");
-    }
-    if (slug && !/^[a-z0-9][a-z0-9-]*$/.test(slug)) problems.push("GITHUB_APP_SLUG must be a GitHub App slug");
-    if (frontendOrigins.length !== 1 || (env.NODE_ENV === "production" && !frontendOrigins[0].startsWith("https://"))) {
-      problems.push("GitHub connection requires one frontend origin (HTTPS in production)");
-    }
-    connected = { clientId, clientSecret, callbackUrl, slug, frontendOrigin: frontendOrigins[0], secure: callbackUrl?.startsWith("https:") };
-  }
-
   if (problems.length) throw new Error(`Invalid configuration: ${problems.join("; ")}`);
-  return { port, trustProxy: env.TRUST_PROXY === "1" ? 1 : false, frontendOrigins, githubToken, releasedYears, connected, github: GITHUB_LIMITS, cache: CACHE_LIMITS, throttle: THROTTLE_LIMITS };
+  return { port, trustProxy: env.TRUST_PROXY === "1" ? 1 : false, frontendOrigins, githubToken, releasedYears, github: GITHUB_LIMITS, cache: CACHE_LIMITS, throttle: THROTTLE_LIMITS };
 }

@@ -11,8 +11,6 @@ export const COVERAGE_STATES = ["complete", "partial"];
 export const ERROR_CODES = [
   "INVALID_USERNAME", // 400, field: username
   "INVALID_TIMEZONE",
-  "GITHUB_CONNECT_REQUIRED",
-  "ORIGIN_NOT_ALLOWED",
   "INVALID_YEAR", // 400, field: year
   "YEAR_UNAVAILABLE", // 400, field: year
   "YEAR_BEFORE_ACCOUNT", // 400, field: year (account did not exist yet)

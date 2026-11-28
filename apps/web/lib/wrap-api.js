@@ -10,22 +10,19 @@ const isAbort = (e) => e?.name === "AbortError";
  * error.kind: "offline" | "malformed" | "api" (api errors carry code, message, field?, retryAt?, status).
  * Success and failure payloads are validated separately, so one can never pass as the other.
  */
-export async function fetchWrap({ baseUrl = "", username, year, timeZone, connected = false, signal, fetch = globalThis.fetch }) {
-  const params = new URLSearchParams(connected ? {} : { username });
-  if (timeZone) params.set("tz", timeZone);
+export async function fetchWrap({ baseUrl = "", username, year, signal, fetch = globalThis.fetch }) {
+  const params = new URLSearchParams({ username });
   if (year != null) params.set("year", String(year));
   let res;
   let body;
   try {
-    res = await fetch(`${baseUrl}${connected ? "/api/github/wrap" : "/api/wrap"}?${params}`, {
-      signal, credentials: connected ? "include" : "omit",
-    });
+    res = await fetch(`${baseUrl}/api/wrap?${params}`, { signal });
     body = await res.json().catch((e) => { if (isAbort(e)) throw e; return undefined; });
   } catch (e) {
     return isAbort(e) ? { aborted: true } : fail("offline", OFFLINE);
   }
   if (body === undefined) return fail("malformed", MALFORMED);
-  if (res.status === 200) return validateWrap(body).ok && (connected ? body.scope === "connected" : body.scope !== "connected") ? { ok: true, wrap: body } : fail("malformed", MALFORMED);
+  if (res.status === 200) return validateWrap(body).ok ? { ok: true, wrap: body } : fail("malformed", MALFORMED);
   return validateError(body).ok ? { ok: false, error: { kind: "api", status: res.status, ...body.error } } : fail("malformed", MALFORMED);
 }
 
@@ -38,14 +35,14 @@ export function createLookup({ baseUrl, fetch, onState }) {
   let latest = 0;
   let controller = null;
   return {
-    async submit(username, year, { connected = false, timeZone } = {}) {
+    async submit(username, year) {
       controller?.abort();
       const id = ++latest;
       controller = new AbortController();
-      onState({ status: "loading", username, year, connected });
-      const out = await fetchWrap({ baseUrl, username, year, timeZone, connected, signal: controller.signal, fetch });
+      onState({ status: "loading", username, year });
+      const out = await fetchWrap({ baseUrl, username, year, signal: controller.signal, fetch });
       if (out.aborted || id !== latest) return;
-      onState(out.ok ? { status: "ready", username, year, connected, wrap: out.wrap } : { status: "error", username, year, connected, error: out.error });
+      onState(out.ok ? { status: "ready", username, year, wrap: out.wrap } : { status: "error", username, year, error: out.error });
     },
     cancel() { latest++; controller?.abort(); },
   };

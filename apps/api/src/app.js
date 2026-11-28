@@ -1,7 +1,5 @@
 import express from "express";
 import { createGithubClient } from "./github/client.js";
-import { connectedWrap } from "./routes/connected-wrap.js";
-import { githubAuth } from "./routes/github-auth.js";
 import { wrapRouter } from "./routes/wrap.js";
 import { createCache, createLimiter } from "./wrap/cache.js";
 import { createWrapService } from "./wrap/service.js";
@@ -23,19 +21,10 @@ export function createApp(deps = {}) {
     const origin = req.get("origin");
     res.vary("Origin");
     if (origin && config.frontendOrigins.includes(origin)) {
-      res.set({ "Access-Control-Allow-Origin": origin, Vary: "Origin", "Access-Control-Allow-Methods": "GET, POST", "Access-Control-Max-Age": "600" });
-      if (!config.connected || config.connected.frontendOrigin === origin) res.set("Access-Control-Allow-Credentials", "true");
+      res.set({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET", "Access-Control-Max-Age": "600" });
     }
     return req.method === "OPTIONS" ? res.sendStatus(204) : next();
   });
-
-  if (config.connected) {
-    const auth = githubAuth({ config: config.connected, clock: ms, fetch: deps.fetch });
-    app.use("/api/github", auth.router);
-    app.get("/api/github/wrap", connectedWrap({ auth, config, clock, fetch: deps.fetch }));
-  } else {
-    app.get("/api/github/session", (req, res) => res.set("Cache-Control", "no-store").json({ enabled: false, username: null }));
-  }
 
   const getWrap = deps.getWrap ?? createWrapService({
     github: createGithubClient({ token: config.githubToken, fetch: deps.fetch, clock: ms, limits: config.github }),

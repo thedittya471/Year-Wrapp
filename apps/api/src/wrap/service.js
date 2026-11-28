@@ -15,7 +15,7 @@ const dayBefore = (iso) => new Date(Date.parse(iso) - 86_400_000).toISOString().
 const label = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 // Public wrap without releasedYears (added per response so it always reflects current configuration).
-export function serializeWrap(snapshot, story, window, timeZone) {
+function serializeWrap(snapshot, story, window, timeZone) {
   const asOf = dayBefore(window.end);
   const complete = isComplete(snapshot);
   const activity = summarizeActivity(snapshot, timeZone);
@@ -32,23 +32,6 @@ export function serializeWrap(snapshot, story, window, timeZone) {
   };
 }
 
-export async function collectPublicSnapshot(session, { username, year, window, maxRepos }) {
-  const discovery = await discover(session, { username, window });
-  if (beforeAccount(window, discovery.profile.createdAt)) {
-    return null;
-  }
-  const guard = (p) => p.catch((e) => {
-    if (!(e instanceof GithubError) || ["auth", "rate_limited"].includes(e.kind)) throw e; // shared failure: not an empty year
-    return { failed: e.reason };
-  });
-  const input = { profile: discovery.profile, repos: discovery.repos, candidates: discovery.candidates, ownedRepoIds: discovery.ownedRepoIds, window, maxRepos };
-  const [projects, collaboration] = await Promise.all([
-    guard(collectProjects(session, input)),
-    guard(collectCollaboration(session, { profile: discovery.profile, window, repos: discovery.repos })),
-  ]);
-  return buildSnapshot({ year, window, collectedAt: new Date().toISOString(), discovery, projects, collaboration });
-}
-
 /**
  * Orchestrates cache, coalescing, collection, selection. Returns { status, body, log }.
  * deps: { github, cache, config, log }
@@ -60,8 +43,20 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
 
   async function collect({ username, year, window, timeZone }) {
     const session = github.lookup();
-    const snapshot = await collectPublicSnapshot(session, { username, year, window, maxRepos: config.github.maxRepos });
-    if (!snapshot) return { response: err(400, "YEAR_BEFORE_ACCOUNT", `This account didn't exist yet in ${year}.`, { field: "year" }) };
+    const discovery = await discover(session, { username, window });
+    if (beforeAccount(window, discovery.profile.createdAt)) {
+      return { response: err(400, "YEAR_BEFORE_ACCOUNT", `This account didn't exist yet in ${year}.`, { field: "year" }) };
+    }
+    const guard = (p) => p.catch((e) => {
+      if (!(e instanceof GithubError) || ["auth", "rate_limited"].includes(e.kind)) throw e; // shared failure: not an empty year
+      return { failed: e.reason };
+    });
+    const input = { profile: discovery.profile, repos: discovery.repos, candidates: discovery.candidates, ownedRepoIds: discovery.ownedRepoIds, window, maxRepos: config.github.maxRepos };
+    const [projects, collaboration] = await Promise.all([
+      guard(collectProjects(session, input)),
+      guard(collectCollaboration(session, { profile: discovery.profile, window, repos: discovery.repos })),
+    ]);
+    const snapshot = buildSnapshot({ year, window, collectedAt: new Date().toISOString(), discovery, projects, collaboration });
     const story = window.empty
       ? { route: "quiet", defaultCardId: null, cards: [], receipts: [], scenes: [{ id: "s1", visual: "calendar", text: `${year} has only just started. Check back tomorrow for your first day.`, receiptIds: [] }] }
       : selectStory(snapshot);
