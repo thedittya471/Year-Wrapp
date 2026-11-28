@@ -24,7 +24,7 @@ export function createApp(deps = {}) {
     res.vary("Origin");
     if (origin && config.frontendOrigins.includes(origin)) {
       res.set({ "Access-Control-Allow-Origin": origin, Vary: "Origin", "Access-Control-Allow-Methods": "GET, POST", "Access-Control-Max-Age": "600" });
-      if (config.connected?.frontendOrigin === origin) res.set("Access-Control-Allow-Credentials", "true");
+      if (!config.connected || config.connected.frontendOrigin === origin) res.set("Access-Control-Allow-Credentials", "true");
     }
     return req.method === "OPTIONS" ? res.sendStatus(204) : next();
   });

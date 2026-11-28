@@ -33,15 +33,16 @@ test("real two-origin journey: story, receipt, alternate card, download, replay"
   const w = watch(page);
   await page.goto("/");
   await submit(page, handle(info, "meera"));
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of 5/);
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of 7/);
   expect(w.wraps).toBe(1);
 
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 2 of 5");
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 2 of 7");
+  await expect(page.getByRole("heading", { name: "Your year in numbers" })).toBeVisible();
   await page.getByRole("button", { name: /Receipts/ }).click();
   await expect(page.locator("#receipts a")).toHaveCount(3);
   await expect(page.locator("#receipts a").first()).toHaveAttribute("href", /^https:\/\/github\.com\//);
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 2 of 5"); // opening receipts keeps the scene
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 2 of 7"); // opening receipts keeps the scene
 
   await toEnd(page);
   await page.getByRole("radio", { name: "Made the Credits" }).check();
@@ -52,7 +53,7 @@ test("real two-origin journey: story, receipt, alternate card, download, replay"
   expect(again).toMatchObject({ w: 1080, h: 1920 });
 
   await page.getByRole("button", { name: "Replay" }).click();
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 5");
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 7");
   expect(w.wraps).toBe(1); // navigation, receipts, card choice, download, replay: no further wrap requests
 });
 
@@ -173,4 +174,41 @@ test("reduced motion removes the scene animation", async ({ page }) => {
   await expect(scene(page)).toBeVisible();
   const name = await page.locator('section[aria-label="Your year in scenes"] > div[aria-live]').evaluate((e) => getComputedStyle(e).animationName);
   expect(name).toBe("none");
+});
+
+test("connected slides show private evidence and export a separately fetched public card", async ({ page }, info) => {
+  const base = fixture("builder");
+  const cors = { "access-control-allow-origin": "http://localhost:3100", "access-control-allow-credentials": "true" };
+  const owner = { enabled: true, username: base.username, expiresAt: Date.now() + 60_000 };
+  const hiddenRepo = "meera-builds/authorized-quiet-project";
+  await page.route("**/api/github/session", (route) => route.fulfill({ headers: cors, json: owner }));
+  await page.route("**/api/github/disconnect", (route) => route.fulfill({ headers: cors, status: 204 }));
+  await page.route("**/api/github/wrap?*", (route) => {
+    expect(new URL(route.request().url()).searchParams.has("username")).toBe(false);
+    return route.fulfill({ headers: cors, json: {
+      ...base, scope: "connected", authorizedRepoCount: 1, cards: [], defaultCardId: null,
+      activity: { activeDays: 21, activeWeeks: 16, repositories: 1, counts: { commit_authored: 30 },
+        topRepos: [{ name: hiddenRepo, activeDays: 21 }], languages: [{ name: "JavaScript", repositories: 1 }] },
+      archetypes: { main: { title: "The Steady Builder", proof: "Observed in 16 weeks." }, tier: { title: "Silver Consistency", proof: "16 observed weeks." } },
+    } });
+  });
+  await fulfill(page, base);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start connected recap" }).click();
+  await expect(scene(page)).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Your year in numbers" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText(hiddenRepo, { exact: true })).toBeVisible();
+  await toEnd(page);
+  await expect(page.getByRole("heading", { name: "Silver Consistency" })).toBeVisible();
+  await page.getByRole("button", { name: "Load public share card" }).click();
+  const preview = page.getByTestId("card-preview");
+  await expect(preview).toContainText(base.cards[0].title);
+  await expect(preview).not.toContainText(hiddenRepo);
+  await expect(preview).not.toContainText("Silver Consistency");
+  expect(await download(page, page.getByRole("button", { name: "Download PNG" }), info)).toMatchObject({ w: 1080, h: 1920 });
+  await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Connect GitHub" })).toBeVisible();
+  await expect(scene(page)).toHaveCount(0);
 });

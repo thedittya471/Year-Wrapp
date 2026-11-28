@@ -101,7 +101,7 @@ export function githubAuth({ config, clock, fetch = globalThis.fetch }) {
   router.get("/session", (req, res) => {
     const current = session(req);
     res.json(current ? {
-      enabled: true, username: current.profile.login, installUrl: `https://github.com/apps/${config.slug}/installations/new`,
+      enabled: true, username: current.profile.login, expiresAt: current.expiresAt, installUrl: `https://github.com/apps/${config.slug}/installations/new`,
     } : { enabled: true, username: null });
   });
 

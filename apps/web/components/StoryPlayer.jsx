@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { storySlides } from "../lib/story-slides.js";
 import styles from "./StoryPlayer.module.css";
 
 const METRICS = [
@@ -22,8 +23,9 @@ export default function StoryPlayer({ wrap, ending = null }) {
   const [index, setIndex] = useState(0);
   const touchStart = useRef(null);
   const [receiptsOpen, setReceiptsOpen] = useState(false);
-  const last = wrap.scenes.length - 1;
-  const scene = wrap.scenes[index];
+  const slides = storySlides(wrap);
+  const last = slides.length - 1;
+  const scene = slides[index];
   const byId = new Map(wrap.receipts.map((r) => [r.id, r]));
   const sceneReceipts = scene.receiptIds.map((id) => byId.get(id)).filter(Boolean);
 
@@ -43,9 +45,9 @@ export default function StoryPlayer({ wrap, ending = null }) {
 
   return (
     <section className={styles.player} aria-label="Your year in scenes">
-      <div className={styles.progress} role="progressbar" aria-label="Story progress" aria-valuemin={1} aria-valuemax={wrap.scenes.length}
-        aria-valuenow={index + 1} aria-valuetext={`Scene ${index + 1} of ${wrap.scenes.length}`}>
-        {wrap.scenes.map((s, n) => <span key={s.id} className={n <= index ? styles.done : styles.todo} />)}
+      <div className={styles.progress} role="progressbar" aria-label="Story progress" aria-valuemin={1} aria-valuemax={slides.length}
+        aria-valuenow={index + 1} aria-valuetext={`Scene ${index + 1} of ${slides.length}`}>
+        {slides.map((s, n) => <span key={s.id} className={n <= index ? styles.done : styles.todo} />)}
       </div>
 
       <div key={scene.id} className={styles.scene} data-visual={scene.visual} aria-live="polite"
@@ -69,6 +71,10 @@ export default function StoryPlayer({ wrap, ending = null }) {
         <div className={styles.copy}>
           <p className={styles.identity}>@{wrap.username} <span>{wrap.year}</span></p>
           <h3 className={styles.headline}>{scene.text}</h3>
+          {scene.metric && <p className={styles.heroMetric}><strong>{scene.metric.value.toLocaleString()}</strong>{scene.metric.label}</p>}
+          {scene.ranking && <ol className={styles.ranking}>
+            {scene.ranking.map(({ name, detail }) => <li key={name}><span>{name}</span><small>{detail}</small></li>)}
+          </ol>}
           {scene.caption && <p className={styles.caption}>{scene.caption}</p>}
           {sceneReceipts.length > 0 && (
             <p className={styles.source}>
@@ -91,7 +97,7 @@ export default function StoryPlayer({ wrap, ending = null }) {
 
       {index === 0 && wrap.activity?.activeDays > 0 && (
         <details className={styles.receipts}>
-          <summary>Observed public activity</summary>
+          <summary>{wrap.scope === "connected" ? "Observed connected activity" : "Observed public activity"}</summary>
           <dl className={styles.metrics}>
             {[
               [wrap.activity.activeDays, "Active days"], [wrap.activity.repositories, "Repositories"],

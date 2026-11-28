@@ -82,3 +82,9 @@
   .scene, .visual, .copy { animation: none; }
   .progress span { transition: none; }
 }
+
+.heroMetric { color: var(--ink); margin: .75rem 0; }
+.heroMetric strong { display: block; font-size: clamp(2.75rem, 14vw, 6rem); font-variant-numeric: tabular-nums; line-height: 1; }
+.ranking { padding-left: 1.5rem; margin: 1rem 0; color: white; overflow-wrap: anywhere; }
+.ranking li { padding: .4rem 0 .4rem .15rem; border-bottom: 1px solid #ffffff35; }
+.ranking small { display: block; color: var(--ink); }
