@@ -1,6 +1,7 @@
 import net from "node:net";
-import { describe, expect, it } from "vitest";
-import { createApp } from "../src/app.js";
+import { createServer } from "node:http";
+import { describe, expect, it, vi } from "vitest";
+import * as appModule from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 
 const listen = (app) => new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
@@ -11,7 +12,7 @@ const canBind = (port) => new Promise((resolve) => {
 
 describe("health", () => {
   it("returns JSON and releases the port on close", async () => {
-    const server = await listen(createApp({ collector: () => { throw new Error("must not be called"); } }));
+    const server = await listen(appModule.createApp({ collector: () => { throw new Error("must not be called"); } }));
     const { port } = server.address();
     const res = await fetch(`http://127.0.0.1:${port}/health`);
     expect(res.status).toBe(200);
@@ -20,6 +21,28 @@ describe("health", () => {
     await close(server);
     expect(await canBind(port)).toBe(true);
   });
+});
+
+it("exposes a default HTTP handler for the Vercel Express entry point", async () => {
+  expect(appModule.default).toBeTypeOf("function");
+  const origin = "https://year-wrapp.vercel.app";
+  vi.stubEnv("FRONTEND_ORIGIN", origin);
+  vi.stubEnv("GITHUB_TOKEN", "test-token");
+  vi.stubEnv("RELEASED_YEARS", "2026");
+  let server;
+  try {
+    server = await listen(createServer(appModule.default));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const health = await fetch(`${base}/health`);
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({ status: "ok" });
+    const wrap = await fetch(`${base}/api/wrap?username=%21`, { headers: { Origin: origin } });
+    expect(wrap.status).toBe(400);
+    expect(wrap.headers.get("access-control-allow-origin")).toBe(origin);
+  } finally {
+    if (server) await close(server);
+    vi.unstubAllEnvs();
+  }
 });
 
 describe("loadConfig", () => {

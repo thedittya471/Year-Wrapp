@@ -1,4 +1,5 @@
 import express from "express";
+import { loadConfig } from "./config.js";
 import { createGithubClient } from "./github/client.js";
 import { wrapRouter } from "./routes/wrap.js";
 import { createCache, createLimiter } from "./wrap/cache.js";
@@ -40,4 +41,11 @@ export function createApp(deps = {}) {
     res.status(500).json({ error: { code: "INTERNAL_ERROR", message: "Something went wrong." } });
   });
   return app;
+}
+
+// Vercel discovers this module directly and invokes its default HTTP handler.
+let deployedApp;
+export default function handleRequest(req, res) {
+  deployedApp ??= createApp({ config: loadConfig() });
+  return deployedApp(req, res);
 }
