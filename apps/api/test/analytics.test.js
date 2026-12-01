@@ -34,6 +34,7 @@ it("counts a streak across months and picks the earliest month when active-day t
       artifactId: String(i), repoId: "r", kind: "issue_opened", occurredAt: `2026-${date}T04:00:00Z`,
     })),
   };
-  expect(summarizeActivity(snapshot).cadence).toEqual({ longestStreak: 4, busiestMonth: 1, busiestMonthDays: 2 });
+  expect(summarizeActivity(snapshot).cadence).toEqual({ longestStreak: 4, busiestMonth: 1, busiestMonthDays: 2,
+    monthlyActiveDays: [2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
   expect(summarizeActivity({ ...snapshot, activities: [] }).cadence).toBeUndefined();
 });

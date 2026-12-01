@@ -32,21 +32,104 @@ describe("histories through the real selector", () => {
 const history = (n) => histories.find((h) => h.name === n);
 
 describe("scenes and claims", () => {
-  it("September never reveals the October merge; November opens with it", () => {
+  it("September teases October; November summarizes October without spoiling the dated merge", () => {
     const sep = selectStory(snapshotAt(history("meera-builds"), "2026-09-30"));
-    expect(JSON.stringify(sep)).not.toMatch(/October|Oct|docs-project|PR_meera|Made the Credits/);
+    expect(sep.scenes[0].text).toMatch(/October’s around the corner/);
+    expect(sep.scenes[0]).toMatchObject({ octoberRun: { kind: "invite", days: [] },
+      programs: expect.arrayContaining([{ label: "Hacktoberfest", url: "https://hacktoberfest.com/" }]) });
+    expect(JSON.stringify(sep)).not.toMatch(/October 11|docs-project|PR_meera|Made the Credits/);
     const nov = selectStory(snapshotAt(history("meera-builds"), "2026-11-28"));
-    expect(nov.scenes[0].text).toMatch(/October 11.*merged/);
-    expect(nov.scenes[0].receiptIds).toHaveLength(1);
+    expect(nov.scenes[0]).toMatchObject({ text: "Your October.", caption: "Observed in October 2026: 1 PR opened · 1 authored PR merged.", receiptIds: [] });
+    expect(nov.scenes.at(-1)).toMatchObject({
+      text: "From your repo to someone else’s.",
+      caption: "You worked on campus-map, then your PR landed in docs-project. Does docs-project get another chapter in December?",
+      receiptIds: ["r1", "r3"],
+    });
     expect(nov.cards.map((c) => c.title)).toEqual(["Wait, I Made That?", "Made the Credits"]);
   });
 
-  it("body scenes are chronological and every dated claim has a receipt", () => {
+  it("uses the actual viewing month on a completed edition and shows only known October progress", () => {
+    const h = history("meera-builds");
+    const live = selectStory(snapshotAt(h, "2026-10-05"));
+    expect(live.scenes[0]).toMatchObject({ text: "October so far.", caption: "Observed in October 2026: 1 PR opened." });
+    const archive = snapshotAt(h, "2027-01-01");
+    expect(selectStory(archive, "2027-10-05T00:00:00Z").scenes[0].text).toBe("Your 2026 on GitHub.");
+    expect(selectStory(archive, "2027-11-05T00:00:00Z").scenes[0].text).toBe("Your October.");
+    expect(selectStory(archive, "2027-12-05T00:00:00Z").scenes[0].text).toBe("Your 2026 on GitHub.");
+  });
+
+  it("December opens on the whole year and shows activity outside the lead projects' chapters", () => {
+    const snapshot = snapshotAt(history("meera-builds"), "2026-12-20");
+    const commit = snapshot.activities.find((item) => item.kind === "commit_authored");
+    const artifact = snapshot.artifacts.find((item) => item.id === commit.artifactId);
+    const early = { ...commit, kind: "issue_opened", artifactId: "year-early", occurredAt: "2026-02-04T10:00:00Z" };
+    const late = { ...early, artifactId: "year-late", occurredAt: "2026-12-16T10:00:00Z" };
+    const story = selectStory({ ...snapshot, activities: [...snapshot.activities, early, late],
+      artifacts: [...snapshot.artifacts, ...[early, late].map((item) => ({ ...artifact, id: item.artifactId }))] });
+    expect(story.scenes[0]).toMatchObject({ text: "Your 2026 on GitHub, so far.",
+      caption: "From February 4 to December 16. We found public activity on 6 days." });
+    expect(story.scenes.slice(1, -1).map((scene) => scene.text)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^February 4:/), expect.stringMatching(/^October 11:/), expect.stringMatching(/^December 16:/),
+    ]));
+    expect(story.scenes.at(-1).caption).toMatch(/next year\?/);
+    expect(validateWrap(toWrap(story)).ok).toBe(true);
+  });
+
+  it("two changes to the same project share one scene with both receipts before the October merge", () => {
     const story = selectStory(snapshotAt(history("meera-builds"), "2026-11-28"));
     const body = story.scenes.slice(1, -1);
-    expect(body.map((s) => s.text.split(":")[0])).toEqual(["July 12", "August 20", "October 11"]);
-    for (const s of body) expect(s.receiptIds).toHaveLength(1);
+    expect(body.map((s) => s.text.split(":")[0])).toEqual(["July 12", "October 11"]);
+    expect(body[0]).toMatchObject({
+      text: "July 12: campus-map took shape.",
+      caption: "“Add map” → “Add search” by August 20.",
+      receiptIds: ["r1", "r2"],
+    });
+    expect(body[1].receiptIds).toEqual(["r3"]);
     for (const r of story.receipts) expect(r.url).toMatch(/^https:\/\/github\.com\//);
+  });
+
+  it("a project-only ending stays with that project", () => {
+    const story = selectStory(snapshotAt(history("ada-returns"), "2026-11-28"));
+    expect(story.scenes.at(-1)).toMatchObject({
+      text: "You kept building notes-app.",
+      caption: "Does notes-app get another chapter in December?",
+    });
+  });
+
+  it("teases an October open-source run only after 16 distinct days and a covered November pause", () => {
+    const base = snapshotAt(history("cy-contributes"), "2026-11-28");
+    const activity = base.activities.find((item) => item.kind === "commit_authored");
+    const artifact = base.artifacts.find((item) => item.id === activity.artifactId);
+    const commits = Array.from({ length: 16 }, (_, i) => ({
+      ...activity, artifactId: `oct-${i}`, occurredAt: `2026-10-${String(i + 1).padStart(2, "0")}T10:00:00Z`,
+    }));
+    const snapshot = { ...base, activities: commits, artifacts: commits.map((item) => ({ ...artifact, id: item.artifactId })) };
+    const scene = (s) => selectStory(s).scenes.find((item) => item.octoberRun?.kind === "roast");
+    expect(scene(snapshot)).toMatchObject({
+      text: expect.stringContaining("Ghee khatam?"),
+      caption: expect.stringContaining("16 days of public open-source activity"),
+      octoberRun: { kind: "roast", days: Array.from({ length: 16 }, (_, i) => i + 1), novemberDays: 27 },
+      receiptIds: ["r1", "r2"],
+      action: { label: "Explore LFX Mentorship", url: "https://mentorship.linuxfoundation.org/" },
+    });
+    expect(validateWrap(toWrap(selectStory(snapshot))).ok).toBe(true);
+    expect(scene({ ...snapshot, activities: [...commits.slice(0, 15), { ...commits[15], occurredAt: commits[0].occurredAt }] })).toBeUndefined();
+    const returned = { ...snapshot, artifacts: [...snapshot.artifacts, artifact],
+      activities: [...commits, { ...activity, occurredAt: "2026-11-03T10:00:00Z" }] };
+    expect(scene(returned)).toBeUndefined();
+    expect(selectStory(returned).scenes.find((item) => item.octoberRun)?.octoberRun.kind).toBe("great");
+    expect(scene({ ...snapshot, coverage: [{ source: "projects", state: "incomplete" }] })).toBeUndefined();
+    expect(scene({ ...snapshot, window: { ...snapshot.window, end: "2026-11-14T00:00:00Z" } })).toBeUndefined();
+  });
+
+  it("a covered quiet October can lead a November wrap, while incomplete coverage skips the joke", () => {
+    const snapshot = snapshotAt(history("ada-returns"), "2026-11-28");
+    expect(selectStory(snapshot).scenes[0]).toMatchObject({
+      text: "Brooo, pretty dry October for you.",
+      octoberRun: { kind: "dry", days: [] },
+    });
+    const partial = { ...snapshot, coverage: [{ source: "projects", state: "incomplete" }] };
+    expect(selectStory(partial).scenes[0].octoberRun).toBeUndefined();
   });
 
   it("no unsupported rankings, streaks, firsts, or jokes about missing days", () => {
@@ -74,10 +157,13 @@ describe("scenes and claims", () => {
   });
 
   it("a quiet profile with complete coverage and no old project gets a neutral scene and no cards", () => {
-    const snap = { ...snapshotAt(history("old-repo-omar"), "2026-11-28"), origins: [] };
-    const s = selectStory(snap);
+    const snap = { ...snapshotAt(history("old-repo-omar"), "2026-11-28"), origins: [], repos: [] };
+    const s = selectStory(snap, "2026-06-01T00:00:00Z");
     expect(s).toMatchObject({ route: "quiet", cards: [], defaultCardId: null });
+    expect(s.scenes[0].text).toMatch(/No public activity found/);
     expect(validateWrap(toWrap(s)).ok).toBe(true);
+    expect(selectStory(snap, "2026-02-01T00:00:00Z").scenes[0].text).toMatch(/already clocked in/);
+    expect(selectStory(snap).scenes[0].text).toMatch(/spider got promoted/);
   });
 });
 
@@ -116,19 +202,30 @@ describe("route tie-breaks", () => {
     expect(selectStory(snap).route).toBe("open-source");
   });
 
-  it("a closed-unmerged PR earns the opened card; a draft does not", () => {
+  it("a closed-unmerged PR earns the opened card; a public draft still gets a factual recap", () => {
     const s = base();
     const closed = { ...s.artifacts.find((a) => a.id === "PR_meera"), mergedAt: null, state: "closed" };
     const only = (extra) => ({ ...withoutBuilder(s, "PR_meera"), artifacts: [{ ...closed, ...extra }, ...s.artifacts.filter((a) => a.id !== "PR_meera")],
       activities: s.activities.filter((a) => a.kind === "pr_opened") });
     expect(selectStory(only({})).defaultCardId).toBe("pov-you-hit-send");
-    expect(selectStory(only({ draft: true })).route).toBe("quiet");
+    expect(selectStory(only({ draft: true }))).toMatchObject({ route: "open-source", defaultCardId: "highlight-reel" });
   });
 
   it("an unknown license keeps public-collaboration wording", () => {
     const s = base();
     const snap = { ...s, repos: s.repos.map((r) => (r.id === "R_mdocs" ? { ...r, license: null } : r)), activities: s.activities.filter((a) => a.kind === "pr_merged") };
-    expect(selectStory(snap).cards[0].proof).toMatch(/a public project/);
+    const story = selectStory(snap);
+    expect(story.route).toBe("builder");
+    expect(story.cards[0].proof).toMatch(/a public project/);
+  });
+
+  it("a single PR opened in the author's own repository gets a receipt and an active wrap", () => {
+    const s = base();
+    const snap = { ...s, repos: s.repos.map((r) => ({ ...r, ownerId: s.profile.id })),
+      activities: s.activities.filter((a) => a.kind === "pr_opened") };
+    const story = selectStory(snap);
+    expect(story).toMatchObject({ route: "builder", defaultCardId: "highlight-reel" });
+    expect(story.receipts).toHaveLength(1);
   });
 
   it("a review on a licensed repo earns Second Pair of Eyes", () => {
@@ -152,7 +249,8 @@ describe("setup-only repo", () => {
   it("does not claim setup-only when the commit source is incomplete", () => {
     const s = setup();
     const story = selectStory({ ...s, coverage: s.coverage.map((c) => (c.source === "projects" ? { ...c, state: "incomplete", reason: "page_cap" } : c)) });
-    expect(story.defaultCardId).toBe("quiet-window");
+    expect(story.defaultCardId).toBe("highlight-reel");
+    expect(story.receipts).toHaveLength(1);
   });
 });
 

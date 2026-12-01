@@ -62,6 +62,14 @@ describe("validateWrap accepts", () => {
     };
     expect(bad((w) => add(w, 2)).ok).toBe(true);
     expect(bad((w) => add(w, 13)).errors).toContain("invalid activity cadence");
+    expect(bad((w) => {
+      add(w, 2);
+      w.activity.cadence.monthlyActiveDays = [2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    }).ok).toBe(true);
+    expect(bad((w) => {
+      add(w, 2);
+      w.activity.cadence.monthlyActiveDays = [0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    }).errors).toContain("invalid activity cadence");
   });
   it("a quiet wrap with no cards", () => expect(validateWrap(load("quiet")).ok).toBe(true));
   it("extra fields", () => {

@@ -45,9 +45,9 @@ export const ITEM_TEXT = {
   pr_merged: (i) => `${day(i.at)}: your pull request on ${name(i.repo)} was merged.`,
   issue_opened: (i) => `${day(i.at)}: you opened an issue on ${name(i.repo)}.`,
   review_submitted: (i) => `${day(i.at)}: you submitted a review on ${name(i.repo)}.`,
+  release_published: (i) => `${day(i.at)}: you published ${i.artifact.title} in ${name(i.repo)}.`,
 };
-export const ITEM_VISUAL = { repo_created: "repo", commit_authored: "repo", pr_opened: "pr", pr_merged: "pr", issue_opened: "repo", review_submitted: "pr" };
-export const HOOK_FACT = (i) => ITEM_TEXT[i.kind](i);
+export const ITEM_VISUAL = { repo_created: "repo", commit_authored: "repo", pr_opened: "pr", pr_merged: "pr", issue_opened: "repo", review_submitted: "pr", release_published: "repo" };
 export const HOOK_PLAIN = (year, partialYear) => `Your ${year} on GitHub${partialYear ? ", so far" : ""}.`;
 
 // Initial cutoffs. Keep these fixed within the edition after calibration.

@@ -11,6 +11,7 @@ const preferredCards = {
   season: ["aurora", "signal", "heatmap"],
   launches: ["blueprint", "orbit", "ticket"],
   care: ["field-notes", "terminal", "signal"],
+  achievements: ["medal", "aurora", "orbit"],
 };
 
 export const cardTypes = [...new Set(Object.values(preferredCards).flat())];

@@ -91,7 +91,12 @@ export function validateWrap(w) {
       if (c !== undefined && (!isObj(c) ||
           !count(c.longestStreak) || c.longestStreak < 1 || c.longestStreak > a.activeDays ||
           !count(c.busiestMonth) || c.busiestMonth < 1 || c.busiestMonth > 12 ||
-          !count(c.busiestMonthDays) || c.busiestMonthDays < 1 || c.busiestMonthDays > Math.min(31, a.activeDays))) {
+          !count(c.busiestMonthDays) || c.busiestMonthDays < 1 || c.busiestMonthDays > Math.min(31, a.activeDays) ||
+          (c.monthlyActiveDays !== undefined && (!Array.isArray(c.monthlyActiveDays) || c.monthlyActiveDays.length !== 12 ||
+            !c.monthlyActiveDays.every((days) => count(days) && days <= 31) ||
+            c.monthlyActiveDays.reduce((sum, days) => sum + days, 0) !== a.activeDays ||
+            c.monthlyActiveDays[c.busiestMonth - 1] !== Math.max(...c.monthlyActiveDays) ||
+            c.monthlyActiveDays[c.busiestMonth - 1] !== c.busiestMonthDays)))) {
         errors.push("invalid activity cadence");
       }
     }
@@ -118,6 +123,22 @@ export function validateWrap(w) {
     if (!isObj(s)) continue;
     if (!isStr(s.text)) errors.push(`scene ${s.id} needs text`);
     if (s.caption !== undefined && !isStr(s.caption)) errors.push(`scene ${s.id} needs a valid caption`);
+    if (s.action !== undefined && (!isObj(s.action) || !isStr(s.action.label) || !isHttpsUrl(s.action.url))) {
+      errors.push(`scene ${s.id} needs an action label and https url`);
+    }
+    if (s.programs !== undefined && (!Array.isArray(s.programs) || s.programs.length > 4 ||
+        !s.programs.every((entry) => isObj(entry) && isStr(entry.label) && isHttpsUrl(entry.url)))) {
+      errors.push(`scene ${s.id} needs valid program links`);
+    }
+    if (s.octoberRun !== undefined) {
+      const { kind, days, novemberDays } = s.octoberRun ?? {};
+      if (!["invite", "dry", "great", "roast"].includes(kind) ||
+          !Array.isArray(days) || (kind === "roast" || kind === "great" ? days.length < 16 : days.length !== 0) ||
+          !days.every((day, i) => Number.isInteger(day) && day >= 1 && day <= 31 && (i === 0 || day > days[i - 1])) ||
+          (kind === "roast" && (!Number.isInteger(novemberDays) || novemberDays < 14 || novemberDays > 30))) {
+        errors.push(`scene ${s.id} needs a valid October story`);
+      }
+    }
     if (!isStr(s.visual)) errors.push(`scene ${s.id} needs a visual`);
     checkRefs(s.receiptIds, `scene ${s.id}`, receiptIds, errors);
   }

@@ -22,7 +22,7 @@
     "dev:web": "pnpm --filter @wrap/web dev",
     "start:api": "pnpm --filter @wrap/api start",
     "build:web": "pnpm --filter @wrap/web build",
-    "demo:api": "node tests/e2e/start-api.js",
-    "demo:web": "NEXT_PUBLIC_API_BASE_URL=http://localhost:3101 pnpm --filter @wrap/web build && node tests/e2e/serve-web.js"
+    "demo:api": "WRAP_DEMO_MODE=1 node tests/e2e/start-api.js",
+    "demo:web": "NEXT_PUBLIC_WRAP_DEMO=1 NEXT_PUBLIC_API_BASE_URL=http://localhost:3101 pnpm --filter @wrap/web build && node tests/e2e/serve-web.js"
   }
 }

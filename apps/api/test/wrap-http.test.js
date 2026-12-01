@@ -61,11 +61,12 @@ describe("outcomes", () => {
     expect(wrap.defaultCardId).toBe("wait-i-made-that");
   });
 
-  it("a total collector failure is a partial quiet window, never a complete empty year", async () => {
+  it("a failed commit and search lookup still shows verified repo creation with partial coverage", async () => {
     const world = fakeGithub({ search: () => new Response("", { status: 500 }), commits: () => new Response("", { status: 500 }) });
     const wrap = okWrap(await (await start({ world })).get("?username=meera-builds"));
     expect(wrap.coverage.state).toBe("partial");
-    expect(wrap.defaultCardId).toBe("quiet-window");
+    expect(wrap.defaultCardId).toBe("highlight-reel");
+    expect(wrap.receipts).toHaveLength(1);
   });
 
   it("400s: invalid input and unavailable year make no upstream call; organization handle names the field", async () => {
@@ -151,6 +152,19 @@ describe("cache and budget", () => {
     const hit = okWrap(await get("?username=meera-builds"));
     expect(world.calls).toHaveLength(calls);
     expect(hit.releasedYears).toEqual([2025, 2026]);
+  });
+
+  it("a viewing-month change refreshes seasonal copy even when the recap window is closed", async () => {
+    const world = fakeGithub({ commits: () => json([
+      { sha: "oct", author: { node_id: "U_meera" }, commit: { message: "Ship search", author: { date: "2026-10-12T10:00:00Z" } } },
+    ]) });
+    const { get, time } = await start({ world, now: "2027-10-31T23:59:00Z" });
+    const first = okWrap(await get("?username=meera-builds"));
+    time.t += 120_000;
+    const second = okWrap(await get("?username=meera-builds"));
+    expect(first.scenes[0].text).toBe("Your 2026 on GitHub.");
+    expect(second.scenes[0]).toMatchObject({ text: "Your October.", caption: "Observed in October 2026: 1 public commit." });
+    expect(second.asOf).toBe(first.asOf);
   });
 
   it("after expiry a failed refresh serves the last good result, then a retry succeeds", async () => {

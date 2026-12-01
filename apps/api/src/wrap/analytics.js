@@ -29,7 +29,7 @@ function describeCadence(days) {
     previous = utc;
   }
   const busiestMonthDays = Math.max(...months);
-  return { longestStreak, busiestMonth: months.indexOf(busiestMonthDays) + 1, busiestMonthDays };
+  return { longestStreak, busiestMonth: months.indexOf(busiestMonthDays) + 1, busiestMonthDays, monthlyActiveDays: months };
 }
 
 export function summarizeActivity(snapshot, timeZone = null) {

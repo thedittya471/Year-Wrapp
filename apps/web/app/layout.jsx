@@ -5,6 +5,8 @@ export const metadata = {
   description: "A short visual story of your public GitHub year.",
 };
 
+export const viewport = { viewportFit: "cover" };
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
