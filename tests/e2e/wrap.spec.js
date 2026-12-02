@@ -20,7 +20,7 @@ const go = (page, number) => page.getByRole("button", { name: `Go to scene ${num
 const toEnd = async (page) => go(page, Number(await scene(page).getAttribute("aria-valuemax")));
 const fulfill = (page, body, status = 200) => page.route("**/api/wrap*", (r) => r.fulfill({ status, json: body }));
 
-test("real two-origin public journey: story, receipts, and replay", async ({ page, request }, info) => {
+test("real two-origin public journey: story, evidence links, and replay", async ({ page, request }, info) => {
   const w = watch(page);
   await page.goto("/");
   await expect(page.getByRole("radio", { name: "Connect GitHub" })).toHaveCount(0);
@@ -34,12 +34,7 @@ test("real two-origin public journey: story, receipts, and replay", async ({ pag
   await go(page, 2);
   await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 2 of [0-9]+/);
   await expect(page.getByRole("heading", { name: "Projects you started." })).toBeVisible();
-  await page.getByRole("button", { name: /Receipts/ }).click();
-  await expect(page.locator("#receipts")).toContainText("Public PRs merged");
-  await expect(page.locator("#receipts a")).toHaveCount(3);
-  await expect(page.locator("#receipts a").first()).toHaveAttribute("href", /^https:\/\/github\.com\//);
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 2 of [0-9]+/); // opening receipts keeps the scene
-  await page.getByRole("button", { name: /Receipts/ }).click();
+  await expect(page.getByRole("button", { name: /Receipts/ })).toHaveCount(0);
 
   await go(page, 3);
   await expect(page.getByRole("heading", { name: "Your top projects." })).toBeVisible();
@@ -62,7 +57,7 @@ test("real two-origin public journey: story, receipts, and replay", async ({ pag
 
   await go(page, 1);
   await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of [0-9]+/);
-  expect(w.wraps).toBe(1); // navigation, receipts, and replay use the original response
+  expect(w.wraps).toBe(1); // navigation and replay use the original response
 });
 
 test("switching editions keeps the handle", async ({ page }, info) => {
@@ -72,8 +67,7 @@ test("switching editions keeps the handle", async ({ page }, info) => {
   await expect(page.getByRole("heading", { name: `@${name} · 2026` })).toBeVisible();
   await page.getByRole("combobox", { name: "Edition" }).selectOption("2025");
   await expect(page.getByRole("heading", { name: `@${name} · 2025` })).toBeVisible();
-  await page.getByRole("button", { name: "New wrap" }).click();
-  await expect(page.getByLabel("GitHub username")).toHaveValue(name);
+  await expect(page.getByRole("button", { name: "New wrap" })).toHaveCount(0);
 });
 
 test("cross-origin: CORS is enforced by the real API", async ({ page }) => {
@@ -94,19 +88,19 @@ test("missing account: field error beside the preserved input, no story", async 
   await expect(page.getByRole("button", { name: "Show Wrap" })).toBeDisabled(); // empty handle cannot be submitted
 });
 
-test("partial coverage shows a notice and the verified story", async ({ page }, info) => {
+test("partial coverage still opens the verified story", async ({ page }, info) => {
   await page.goto("/");
   await submit(page, handle(info, "partial"));
-  await expect(page.locator(".notice")).toContainText("Limited coverage");
   await expect(scene(page)).toBeVisible();
+  await expect(page.getByText("Limited coverage")).toHaveCount(0);
 });
 
-test("partial fixture: notice and card", async ({ page }) => {
+test("partial fixture opens the story", async ({ page }) => {
   await fulfill(page, fixture("partial"));
   await page.goto("/");
   await submit(page, "anyone");
-  await expect(page.locator(".notice")).toBeVisible();
   await expect(page.getByRole("heading", { name: "@reviewer-ray · 2026" })).toBeVisible();
+  await expect(page.getByText("Limited coverage")).toHaveCount(0);
 });
 
 test("one-commit wrap shows a language card before the finale", async ({ page }) => {
@@ -218,8 +212,8 @@ test("username entry, animated loading, and the slideshow occupy separate viewpo
   const stage = await page.locator('section[aria-label="Your year in scenes"] > div[aria-live]').boundingBox();
   const progress = await page.getByRole("navigation", { name: "Jump to a scene" }).boundingBox();
   const next = await page.getByRole("button", { name: "Continue", exact: true }).boundingBox();
-  expect(stage.y).toBeGreaterThanOrEqual(progress.y + progress.height - 1);
-  expect(stage.y + stage.height).toBeLessThan(next.y);
+  expect(progress.x).toBeGreaterThanOrEqual(stage.x + stage.width / 2);
+  expect(next.y).toBeGreaterThan(stage.y);
   expect(next.height).toBeGreaterThanOrEqual(44);
   expect(next.y + next.height).toBeLessThanOrEqual(page.viewportSize().height);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -324,21 +318,59 @@ test("mobile swipe turns slides in both directions", async ({ page, isMobile }) 
   await expect(page.getByRole("heading", { name: "Vibe Coder" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Silver Consistency" })).toBeVisible();
   const devtools = await page.context().newCDPSession(page);
-  const swipe = async (from, to) => {
-    const y = 300;
-    await devtools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from, y }] });
-    await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: (from + to) / 2, y }] });
-    await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: to, y }] });
+  const swipe = async (fromY, toY) => {
+    const x = 180;
+    await devtools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: fromY }] });
+    await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: (fromY + toY) / 2 }] });
+    await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: toY }] });
     await expect(page.locator('[data-chapter] > div[aria-hidden="true"] > div').first()).not.toHaveCSS("transform", "none");
     await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   };
-  await swipe(280, 120);
+  await swipe(420, 160);
   await expect(scene(page)).toHaveAttribute("aria-valuenow", "2");
   await expect(page.getByRole("heading", { name: "Projects you started." })).toBeVisible();
-  await swipe(120, 280);
+  await swipe(160, 420);
   await expect(scene(page)).toHaveAttribute("aria-valuenow", "1");
   await expect(page.getByRole("heading", { name: "Vibe Coder" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Silver Consistency" })).toBeVisible();
+});
+
+test("short mobile screens can scroll to the share download", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "requires the mobile touch profile");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 305 });
+  await fulfill(page, fixture("builder"));
+  await page.goto("/");
+  await submit(page, "meera-builds");
+  await toEnd(page);
+
+  const ending = page.locator('[data-chapter="ending"]');
+  const download = page.getByRole("link", { name: "Download PNG" });
+  await expect(download).toBeAttached();
+  const devtools = await page.context().newCDPSession(page);
+  const x = 160;
+  for (const [index, y] of [275, 235, 195, 155, 125].entries()) {
+    await devtools.send("Input.dispatchTouchEvent", { type: index ? "touchMove" : "touchStart", touchPoints: [{ x, y }] });
+  }
+  await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(() => ending.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(download).toBeInViewport();
+});
+
+test("vertical wheel scroll turns slides like reels", async ({ page, isMobile }) => {
+  test.skip(isMobile, "requires desktop wheel input");
+  await fulfill(page, fixture("builder"));
+  await page.goto("/");
+  await submit(page, "meera-builds");
+  await expect(scene(page)).toHaveAttribute("aria-valuenow", "1");
+  const stage = page.locator('section[aria-label="Your year in scenes"] > div[aria-live]');
+  const box = await stage.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 120);
+  await expect(scene(page)).toHaveAttribute("aria-valuenow", "2");
+  await page.waitForTimeout(750);
+  await page.mouse.wheel(0, -120);
+  await expect(scene(page)).toHaveAttribute("aria-valuenow", "1");
 });
 
 test("slide backgrounds stay still as the story advances", async ({ page }) => {
@@ -398,15 +430,13 @@ test("recap follows the requested order and both top-three stacks can be dismiss
     if (data.link) await expect(page.getByRole("link", { name: new RegExp(data.link) })).toHaveAttribute("href", data.url);
     if (data.count) await expect(page.locator("[data-chapter] strong > [aria-hidden=true]")).toHaveText(String(data.count));
     if (data.cards) {
-      const stack = page.getByRole("button", { name: /Rank |Replay stack/ });
+      const stack = page.getByRole("button", { name: /^Rank / });
       for (const [rank, name] of data.cards.entries()) {
         await expect(stack).toHaveAttribute("aria-label", new RegExp(`^Rank ${rank + 1}, ${name},`));
         if (isMobile) await stack.tap();
         else await stack.press("Enter");
         await expect(scene(page)).toHaveAttribute("aria-valuenow", String(index + 2));
       }
-      await expect(stack).toHaveAccessibleName("Replay stack");
-      await stack.click();
       await expect(stack).toHaveAttribute("aria-label", /^Rank 1,/);
     }
   }
@@ -429,7 +459,7 @@ test("recap follows the requested order and both top-three stacks can be dismiss
 test("connected recap waits for collection and can share combined counts", async ({ page, baseURL }) => {
   const headers = { "Access-Control-Allow-Origin": baseURL, "Access-Control-Allow-Credentials": "true" };
   const shareWrap = { ...fixture("builder"), activity: { activeDays: 1, repositories: 1, counts: { commit_authored: 42 } } };
-  const wrap = { ...shareWrap, activity: {
+  const wrap = { ...shareWrap, coverage: fixture("partial").coverage, activity: {
     ...shareWrap.activity,
     counts: { ...shareWrap.activity.counts, commit_authored: 420 },
     firstCommit: { date: "2026-03-02", repo: "meera-builds/secret-project", title: "Private commit message",
@@ -464,24 +494,30 @@ test("connected recap waits for collection and can share combined counts", async
   }
   await expect(scene(page)).toBeVisible();
   await expect(page.getByText("GitHub contribution calendar")).toHaveCount(0);
+  await expect(page.getByText(wrap.coverage.label)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New wrap" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Receipts/ })).toHaveCount(0);
   await expect(page.getByText(/Private commit message/)).toBeVisible();
   await toEnd(page);
-  await expect(page.getByText("Public share card")).toBeVisible();
-  await expect(page.getByRole("img", { name: new RegExp(`${shareWrap.activity.counts.commit_authored} commits`, "i") })).toBeVisible();
-  await expect(page.getByRole("img", { name: /420 commits/i })).toHaveCount(0);
-  const includePrivate = page.getByRole("checkbox", { name: "Include private activity counts" });
-  await includePrivate.check();
+  await expect(page.getByRole("checkbox", { name: "Include private activity counts" })).toHaveCount(0);
   const combinedCard = page.getByRole("img", { name: /420 commits/i });
   await expect(combinedCard).toBeVisible();
   await expect(combinedCard).not.toHaveAccessibleName(/secret-project|Private commit message/i);
-  await includePrivate.uncheck();
-  await expect(page.getByRole("img", { name: /42 commits/i })).toBeVisible();
 
-  await page.getByRole("button", { name: "New wrap" }).click();
+  await page.reload();
   const connectedRequest = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/me/wrap");
   await page.getByRole("radio", { name: "Use a username" }).check();
   await submit(page, `@${wrap.username.toUpperCase()}`);
   expect(new URL((await connectedRequest).url()).searchParams.has("username")).toBe(false);
   await expect(scene(page)).toBeVisible();
   await expect(page.getByText(/Private commit message/)).toBeVisible();
+
+  await page.route("**/api/github/disconnect", (route) => {
+    authorized = false;
+    return route.fulfill({ headers, status: 204 });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("link", { name: "Authorize on GitHub" })).toBeVisible();
 });

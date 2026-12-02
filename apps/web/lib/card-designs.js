@@ -17,14 +17,14 @@ const preferredCards = {
 export const cardTypes = [...new Set(Object.values(preferredCards).flat())];
 
 export const cardPalettes = {
-  Fern: ["#e8efd6", "#162e20", "#285742", "#fba73d", "#60bd8c"],
-  Canyon: ["#f7c09b", "#402319", "#6d2e16", "#f46241", "#ffd447"],
-  Glacier: ["#dbf2f5", "#142d3c", "#205368", "#58b8ef", "#a6ea83"],
-  Parchment: ["#f4ead1", "#362715", "#744217", "#ffad51", "#e77566"],
-  Pine: ["#112d27", "#f2f3e3", "#d9f879", "#30b99e", "#d5fc73"],
-  Midnight: ["#192942", "#eff6ff", "#a4e5ff", "#5988f0", "#46e2d3"],
-  Ember: ["#3a2227", "#fff0e7", "#ffbe8b", "#fc6c62", "#ffbd55"],
-  Mineral: ["#262e31", "#eef6f2", "#b3efd4", "#55cdbb", "#f9c965"],
+  Acid: ["#191a18", "#ffffff", "#d9f875", "#ff785c", "#71e6d8"],
+  Thermal: ["#1b1819", "#ffffff", "#ff928b", "#ff785c", "#a1a2f7"],
+  Periwinkle: ["#18181d", "#ffffff", "#a1a2f7", "#d9f875", "#ffb3b7"],
+  Volt: ["#171b18", "#ffffff", "#1ed760", "#d9f875", "#71e6d8"],
+  Iridescent: ["#1a191c", "#ffffff", "#f5ce6b", "#b6d0f2", "#6f9438"],
+  Coral: ["#1c1817", "#ffffff", "#ff785c", "#d9f875", "#a1a2f7"],
+  Aqua: ["#171b1c", "#ffffff", "#71e6d8", "#a1a2f7", "#ff785c"],
+  Rose: ["#1b181b", "#ffffff", "#ffb3b7", "#a1a2f7", "#d9f875"],
 };
 
 function hash(value) {

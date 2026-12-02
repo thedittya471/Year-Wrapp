@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import TiltedCard from "./reactbits/TiltedCard.jsx";
 import styles from "./StoryPlayer.module.css";
 
 const TITLES = {
@@ -15,8 +16,13 @@ const TITLES = {
   "quiet-window": "The Story So Far",
 };
 
+const CARD_DEFS = [
+  { id: "self", heading: "Your Developer Self", accent: "#d9f875", swirl: ["#d9f875", "#71e6d8", "#ff785c", "#a1a2f7"] },
+  { id: "moments", heading: "Your Top Moments", accent: "#a1a2f7", swirl: ["#a1a2f7", "#71e6d8", "#d9f875", "#ff785c"] },
+  { id: "year", heading: "Your Year in Code", accent: "#ff785c", swirl: ["#ff785c", "#f5ce6b", "#71e6d8", "#a1a2f7"] },
+];
+
 const MONTH = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" });
-const HIGHLIGHTS = ["#d9f478", "#bbadff", "#ffb578", "#83e5d2"];
 
 function monthlyActivity(cadence, year, asOf) {
   const through = asOf.startsWith(`${year}-`) ? Number(asOf.slice(5, 7)) : asOf < `${year}-01-01` ? 0 : 12;
@@ -29,7 +35,67 @@ function monthlyActivity(cadence, year, asOf) {
   return { months, peak, summary };
 }
 
-function renderPoster({ username, year, asOf, title, archetype, facts, languages, monthly, note, demo }, onBlob) {
+function drawThermalTop(ctx, swirlColors) {
+  const topH = 408;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, 540, topH);
+  ctx.clip();
+
+  const blobs = [
+    [120, 120, 260, swirlColors[1], 0.55],
+    [410, 90, 250, swirlColors[2], 0.55],
+    [270, 210, 240, swirlColors[0], 0.5],
+    [450, 290, 220, swirlColors[3], 0.45],
+  ];
+  for (const [x, y, r, color, alpha] of blobs) {
+    const grad = ctx.createRadialGradient(x, y, 8, x, y, r);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.55, color + "55");
+    grad.addColorStop(1, "rgba(20, 20, 22, 0)");
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 540, topH);
+  }
+
+  ctx.globalAlpha = 0.24;
+  for (let i = 0; i < 6; i++) {
+    ctx.strokeStyle = swirlColors[i % swirlColors.length];
+    ctx.lineWidth = 22 - i * 2;
+    ctx.beginPath();
+    ctx.ellipse(270 + (i % 2 ? 40 : -35), 140 + i * 22, 260 - i * 24, 110 - i * 8, (i - 2) * 0.16, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.globalAlpha = 1;
+  const fade = ctx.createLinearGradient(0, topH - 110, 0, topH);
+  fade.addColorStop(0, "rgba(20, 20, 22, 0)");
+  fade.addColorStop(1, "#141416");
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, topH - 110, 540, 110);
+  ctx.restore();
+}
+
+function drawFooter(ctx, { username, year, accent, note, demo }) {
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.arc(54, 906, 20, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#141416";
+  ctx.font = "850 13px system-ui";
+  ctx.fillText(String(year).slice(-2), 45, 911, 22);
+
+  ctx.fillStyle = accent;
+  ctx.font = "750 15px monospace";
+  ctx.fillText(`GITHUB.COM/WRAPPED · @${username.toUpperCase()}`, 144, 911, 360);
+
+  ctx.fillStyle = "#8a8a93";
+  ctx.font = "550 13px monospace";
+  ctx.fillText(demo ? "DEMO · SAMPLE ACTIVITY" : note.toUpperCase(), 34, 944, 472);
+}
+
+function renderPoster(cardDef, data, onBlob) {
+  const { username, year, title, facts, languages, topRepos, monthly, note, demo } = data;
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1920;
@@ -37,16 +103,17 @@ function renderPoster({ username, year, asOf, title, archetype, facts, languages
   if (!ctx) return onBlob(null);
   ctx.scale(2, 2);
 
-  const ground = "#10151d";
-  const ink = "#f6f4ec";
-  const muted = "#b5bfcb";
-  const panel = "#1c2430";
-  const write = (text, x, y, font, color = ink, width = 476) => {
+  const ground = "#141416";
+  const ink = "#ffffff";
+  const muted = "#b3b3b3";
+  const accent = cardDef.accent;
+
+  const write = (text, x, y, font, color = ink, width = 460) => {
     ctx.font = font;
     ctx.fillStyle = color;
     ctx.fillText(text, x, y, width);
   };
-  const tile = (x, y, width, height, color, radius = 17) => {
+  const tile = (x, y, width, height, color, radius = 14) => {
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.roundRect(x, y, width, height, radius);
@@ -55,81 +122,110 @@ function renderPoster({ username, year, asOf, title, archetype, facts, languages
 
   ctx.fillStyle = ground;
   ctx.fillRect(0, 0, 540, 960);
-  ctx.strokeStyle = "#283444";
-  ctx.lineWidth = 2;
-  ctx.font = "850 144px system-ui";
-  ctx.strokeText(String(year).slice(-2), 342, 157);
-  write("GitHub Wrap", 32, 53, "650 20px monospace", HIGHLIGHTS[0]);
-  write(`My ${year}`, 30, 123, "850 64px system-ui");
-  write(`@${username}`, 33, 162, "650 23px monospace", muted);
+  drawThermalTop(ctx, cardDef.swirl);
 
-  let y = 194;
-  if (facts.length) {
-    const [[value, label], ...rest] = facts;
-    tile(32, y, 476, 149, HIGHLIGHTS[0]);
-    write(label, 52, y + 42, "700 22px system-ui", ground, 436);
-    write(value.toLocaleString("en-US"), 48, y + 120, "850 76px system-ui", ground, 436);
-    y += 163;
-    const column = (476 - Math.max(0, rest.length - 1) * 12) / Math.max(1, rest.length);
-    for (const [index, [value, label]] of rest.entries()) {
-      const x = 32 + index * (column + 12);
-      tile(x, y, column, 112, HIGHLIGHTS[index + 1]);
-      write(label, x + 14, y + 34, "700 18px system-ui", ground, column - 28);
-      write(value.toLocaleString("en-US"), x + 13, y + 85, "850 43px system-ui", ground, column - 26);
+  if (cardDef.id === "self") {
+    ctx.fillStyle = "#ff785c";
+    ctx.beginPath();
+    ctx.arc(270, 198, 128, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = ground;
+    ctx.font = "900 156px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText((username[0] ?? "G").toUpperCase(), 270, 252);
+    ctx.textAlign = "left";
+
+    const mainFact = facts[0] ?? [0, "Commits"];
+    write(mainFact[1], 38, 490, "650 18px system-ui", accent, 200);
+    write(mainFact[0].toLocaleString("en-US"), 38, 546, "850 52px system-ui", accent, 200);
+
+    write("Developer Status", 268, 490, "650 18px system-ui", accent, 234);
+    write(title, 268, 534, "800 32px system-ui", accent, 234);
+
+    write("Peak Activity", 38, 668, "650 18px system-ui", accent, 460);
+    write(monthly?.summary ?? (facts[1] ? `${facts[1][0]} ${facts[1][1].toLowerCase()}` : "Observed GitHub year"), 38, 712, "800 28px system-ui", accent, 460);
+  } else if (cardDef.id === "moments") {
+    const lang0 = languages[0];
+    const repo0 = topRepos[0];
+    const stat1 = facts[1] ?? facts[0];
+
+    tile(56, 62, 168, 168, "#1b1c20", 16);
+    ctx.strokeStyle = "rgba(255,255,255,0.16)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(56, 62, 168, 168);
+    write("TOP LANG", 74, 102, "700 13px monospace", accent, 132);
+    write(lang0?.name ?? "Code", 74, 152, "800 24px system-ui", ink, 132);
+    write(lang0 ? `${lang0.repositories} repos` : `${year}`, 74, 184, "600 15px system-ui", muted, 132);
+
+    tile(298, 42, 178, 178, "#16171b", 16);
+    ctx.strokeRect(298, 42, 178, 178);
+    write("TOP REPO", 316, 84, "700 13px monospace", "#71e6d8", 142);
+    write(repo0?.name?.split("/").pop() ?? username, 316, 136, "800 22px system-ui", ink, 142);
+    write(repo0 ? `${repo0.activeDays} active days` : "Featured", 316, 168, "600 15px system-ui", muted, 142);
+
+    tile(178, 186, 184, 184, "#202128", 16);
+    ctx.strokeRect(178, 186, 184, 184);
+    write("HIGHLIGHT", 198, 228, "700 13px monospace", "#d9f875", 144);
+    write(stat1 ? stat1[0].toLocaleString("en-US") : String(year), 198, 286, "850 42px system-ui", ink, 144);
+    write(stat1 ? stat1[1] : "Wrapped", 198, 322, "600 15px system-ui", muted, 144);
+
+    write("Top Language", 38, 490, "650 18px system-ui", accent, 210);
+    write(lang0?.name ?? "GitHub", 38, 534, "800 32px system-ui", accent, 210);
+    write(lang0 ? `${lang0.repositories} repositories` : "", 38, 566, "600 16px system-ui", muted, 210);
+
+    write("Top Project", 272, 490, "650 18px system-ui", accent, 230);
+    write(repo0?.name?.split("/").pop() ?? title, 272, 534, "800 32px system-ui", accent, 230);
+    write(repo0 ? `${repo0.activeDays} active days` : "", 272, 566, "600 16px system-ui", muted, 230);
+
+    write("Archetype", 38, 668, "650 18px system-ui", accent, 460);
+    write(title, 38, 712, "800 32px system-ui", accent, 460);
+  } else {
+    tile(135, 58, 270, 270, "#18181c", 18);
+    ctx.strokeStyle = "rgba(255,255,255,0.18)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(135, 58, 270, 270);
+    write(`@${username}`, 158, 104, "700 20px system-ui", accent, 224);
+    write(title, 158, 144, "850 24px system-ui", ink, 224);
+    if (monthly) {
+      for (const [i, days] of monthly.months.entries()) {
+        const bx = 158 + i * 19;
+        const bh = Math.max(4, Math.round((86 * days) / monthly.peak));
+        tile(bx, 294 - bh, 12, bh, days === monthly.peak ? accent : "#4f6d73", 3);
+      }
     }
-    if (rest.length) y += 126;
+
+    write("Top Projects", 38, 462, "650 17px system-ui", accent, 215);
+    (topRepos.length ? topRepos : [{ name: title }]).slice(0, 5).forEach((repo, i) => {
+      write(`${i + 1} ${repo.name.split("/").pop()}`, 38, 498 + i * 34, "750 20px system-ui", ink, 215);
+    });
+
+    write("Top Languages", 282, 462, "650 17px system-ui", accent, 220);
+    (languages.length ? languages : [{ name: "Code" }]).slice(0, 5).forEach((lang, i) => {
+      write(`${i + 1} ${lang.name}`, 282, 498 + i * 34, "750 20px system-ui", ink, 220);
+    });
+
+    const f0 = facts[0] ?? [0, "Commits"];
+    write(f0[1], 38, 714, "650 17px system-ui", accent, 210);
+    write(f0[0].toLocaleString("en-US"), 38, 764, "850 44px system-ui", accent, 210);
+
+    write("Top Language", 282, 714, "650 17px system-ui", accent, 220);
+    write(languages[0]?.name ?? "GitHub", 282, 764, "850 38px system-ui", accent, 220);
   }
 
-  if (languages.length) {
-    tile(32, y, 476, 138, panel);
-    write("Top repository languages", 50, y + 32, "700 21px system-ui");
-    const total = languages.reduce((sum, { repositories }) => sum + repositories, 0);
-    let barX = 50;
-    for (const [index, { name, repositories }] of languages.entries()) {
-      const width = 440 * repositories / total;
-      ctx.fillStyle = HIGHLIGHTS[index];
-      ctx.fillRect(barX, y + 49, width, 11);
-      barX += width;
-      const legendX = 50 + index * (440 / languages.length);
-      const legendWidth = 440 / languages.length - 12;
-      write(name, legendX, y + 91, "750 18px system-ui", HIGHLIGHTS[index], legendWidth);
-      write(`${repositories} ${repositories === 1 ? "repo" : "repos"}`, legendX, y + 114, "550 16px monospace", muted, legendWidth);
-    }
-    y += 152;
-  }
-
-  if (monthly) {
-    tile(32, y, 476, 154, panel);
-    write("Active days by month", 50, y + 31, "700 21px system-ui");
-    for (const [index, days] of monthly.months.entries()) {
-      const x = 50 + index * 37;
-      const height = 48 * days / monthly.peak;
-      if (height) tile(x, y + 100 - height, 26, height, days === monthly.peak ? HIGHLIGHTS[0] : "#4d7d79", 3);
-    }
-    write(monthly.summary, 50, y + 128, "600 18px system-ui", muted, 440);
-    y += 168;
-  }
-
-  const badgeY = facts.length || languages.length ? y : Math.max(y, 395);
-  tile(32, badgeY, 476, 78, "#293449");
-  write(archetype ? "Your archetype" : "Your year in review", 51, badgeY + 28, "600 16px monospace", muted, 438);
-  write(title, 50, badgeY + 62, "800 31px system-ui", ink, 438);
-  write(demo ? "Demo · Sample GitHub activity" : note, 33, 903, "650 17px monospace", muted);
-  write(`Through ${asOf} UTC`, 33, 929, "550 16px monospace", muted);
+  drawFooter(ctx, { username, year, accent, note, demo });
   canvas.toBlob(onBlob, "image/png");
 }
 
-export default function ShareCard({ wrap, demo, combinedActivity }) {
-  const [includePrivate, setIncludePrivate] = useState(false);
-  const [rendered, setRendered] = useState(null);
-  const image = rendered?.includePrivate === includePrivate ? rendered : null;
+export default function ShareCard({ wrap, demo, connected = false }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [rendered, setRendered] = useState({});
   const [message, setMessage] = useState("");
   const card = wrap.cards.find(({ id }) => id === wrap.defaultCardId);
   const archetype = wrap.archetypes?.main?.title;
   const title = archetype ?? TITLES[card?.id] ??
     (wrap.route === "open-source" ? "The Upstream Contributor" :
       wrap.route === "builder" ? "The Build Log" : wrap.coverage.state === "partial" ? "The Story So Far" : "The Next Chapter");
-  const activity = includePrivate ? combinedActivity : wrap.activity;
+  const activity = wrap.activity;
   const monthly = useMemo(() => monthlyActivity(activity?.cadence, wrap.year, wrap.asOf), [activity, wrap.year, wrap.asOf]);
   const facts = useMemo(() => {
     const { activeDays, counts, cadence } = activity ?? {};
@@ -140,38 +236,50 @@ export default function ShareCard({ wrap, demo, combinedActivity }) {
       [counts?.issue_opened, "Issues opened"], [counts?.repo_created, "Repos created"],
     ].filter(([value]) => value > 0).slice(0, 4);
   }, [activity]);
-  const languages = useMemo(() => (wrap.activity?.languages ?? []).filter(({ repositories }) => repositories > 0).slice(0, 3), [wrap.activity]);
-  const note = includePrivate ? "Public and private activity" : wrap.coverage.state === "partial" ? "Partial public coverage" :
+  const languages = useMemo(() => (activity?.languages ?? []).filter(({ repositories }) => repositories > 0).slice(0, 5), [activity]);
+  const topRepos = useMemo(() => (activity?.topRepos ?? []).slice(0, 5), [activity]);
+  const note = connected ? "Public and private activity" : wrap.coverage.state === "partial" ? "Partial public coverage" :
     facts.length ? "Observed public GitHub activity" : "GitHub year in review";
-  const filename = `${wrap.username}-github-wrap-${wrap.year}.png`;
 
   useEffect(() => {
     let cancelled = false;
-    let url;
+    const urls = [];
     try {
-      renderPoster({ username: wrap.username, year: wrap.year, asOf: wrap.asOf, title, archetype, facts, languages, monthly, note, demo }, (blob) => {
-        if (cancelled) return;
-        if (!blob) {
-          setMessage("The card image couldn’t be created. Reopen this scene to try again.");
-          return;
-        }
-        url = URL.createObjectURL(blob);
-        const file = new File([blob], filename, { type: "image/png" });
-        setRendered({ url, file, includePrivate, canShare: Boolean(navigator.share && navigator.canShare?.({ files: [file] })) });
-      });
+      for (const cardDef of CARD_DEFS) {
+        const suffix = cardDef.id === "self" ? "" : `-${cardDef.id}`;
+        const filename = `${wrap.username}-github-wrap-${wrap.year}${suffix}.png`;
+        renderPoster(cardDef, { username: wrap.username, year: wrap.year, title, facts, languages, topRepos, monthly, note, demo }, (blob) => {
+          if (cancelled) return;
+          if (!blob) {
+            setMessage("The card image couldn’t be created. Reopen this scene to try again.");
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          urls.push(url);
+          const file = new File([blob], filename, { type: "image/png" });
+          setRendered((prev) => ({
+            ...prev,
+            [cardDef.id]: { url, file, filename, canShare: Boolean(navigator.share && navigator.canShare?.({ files: [file] })) },
+          }));
+        });
+      }
     } catch {
       setMessage("The card image couldn’t be created. Reopen this scene to try again.");
     }
     return () => {
       cancelled = true;
-      if (url) URL.revokeObjectURL(url);
+      for (const url of urls) URL.revokeObjectURL(url);
     };
-  }, [wrap, demo, facts, languages, monthly, filename, note, title, archetype, includePrivate]);
+  }, [wrap.username, wrap.year, title, facts, languages, topRepos, monthly, note, demo]);
+
+  const activeDef = CARD_DEFS[activeIndex];
+  const activeImage = rendered[activeDef.id];
 
   async function share() {
+    if (!activeImage) return;
     try {
       setMessage("");
-      await navigator.share({ files: [image.file] });
+      await navigator.share({ files: [activeImage.file] });
     } catch (error) {
       if (error.name !== "AbortError") setMessage("Sharing didn’t open. Download the PNG and upload it from your device.");
     }
@@ -179,23 +287,73 @@ export default function ShareCard({ wrap, demo, combinedActivity }) {
 
   const description = [`@${wrap.username}, ${wrap.year}`, title,
     ...facts.map(([value, label]) => `${value.toLocaleString("en-US")} ${label.toLowerCase()}`),
-    ...languages.map(({ name, repositories }) => `${name}, primary in ${repositories} ${repositories === 1 ? "repo" : "repos"}`),
+    ...languages.slice(0, 3).map(({ name, repositories }) => `${name}, primary in ${repositories} ${repositories === 1 ? "repo" : "repos"}`),
     monthly?.summary, demo ? "Demo sample activity" : note].filter(Boolean).join(". ");
 
   return (
     <figure className={styles.shareCard} aria-label="Your share card">
-      {combinedActivity && <div className={styles.shareOptions}>
-        <p>{includePrivate ? "Share card with private counts" : "Public share card"}</p>
-        <label><input type="checkbox" checked={includePrivate} onChange={(event) => {
-          setMessage("");
-          setIncludePrivate(event.target.checked);
-        }} /> Include private activity counts</label>
-      </div>}
-      {image ? <img className={styles.sharePoster} src={image.url} alt={description} width="1080" height="1920" />
-        : <div className={styles.sharePoster} role="img" aria-label={description} />}
+      <h4 className={styles.shareTitle} style={{ color: activeDef.accent }}>{activeDef.heading}</h4>
+      <div className={styles.shareCarousel}>
+        {CARD_DEFS.map((cardDef, idx) => {
+          const item = rendered[cardDef.id];
+          const offset = idx - activeIndex;
+          const isCurrent = offset === 0;
+          return (
+            <div
+              key={cardDef.id}
+              className={styles.shareSlide}
+              data-active={isCurrent}
+              style={{
+                "--offset": offset,
+                zIndex: isCurrent ? 2 : 1,
+                opacity: Math.abs(offset) > 1 ? 0 : isCurrent ? 1 : 0.42,
+                transform: `translateX(calc(var(--offset) * 108%)) scale(${isCurrent ? 1 : 0.86})`,
+              }}
+              onClick={() => { if (!isCurrent) setActiveIndex(idx); }}
+            >
+              {item ? (
+                <div className={styles.sharePosterWrap}>
+                  <TiltedCard
+                    imageSrc={item.url}
+                    altText={isCurrent ? description : cardDef.heading}
+                    containerWidth="100%"
+                    containerHeight="100%"
+                    imageWidth="100%"
+                    imageHeight="100%"
+                    scaleOnHover={isCurrent ? 1.03 : 1}
+                    rotateAmplitude={isCurrent ? 10 : 0}
+                    showTooltip={false}
+                    radius={22}
+                    glare={isCurrent ? 0.48 : 0}
+                    glareColor={cardDef.accent}
+                    shadow={0.55}
+                    intro={false}
+                  />
+                </div>
+              ) : (
+                <div className={styles.sharePoster} role={isCurrent ? "img" : undefined} aria-label={isCurrent ? description : undefined} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className={styles.shareDots} role="tablist" aria-label="Choose a share card">
+        {CARD_DEFS.map((cardDef, idx) => (
+          <button
+            key={cardDef.id}
+            type="button"
+            role="tab"
+            aria-selected={idx === activeIndex}
+            aria-label={cardDef.heading}
+            className={styles.shareDot}
+            data-active={idx === activeIndex}
+            onClick={() => setActiveIndex(idx)}
+          />
+        ))}
+      </div>
       <figcaption className={styles.shareActions}>
-        {image?.canShare && <button type="button" onClick={share}>Share card</button>}
-        {image && <a href={image.url} download={filename}>Download PNG</a>}
+        {activeImage?.canShare && <button type="button" onClick={share}>Share card</button>}
+        {activeImage && <a href={activeImage.url} download={activeImage.filename}>Download PNG</a>}
         {message && <p role="status">{message}</p>}
       </figcaption>
     </figure>

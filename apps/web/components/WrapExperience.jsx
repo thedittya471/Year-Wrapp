@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleCheck, Download, GitCommitHorizontal, GitFork, RotateCcw, ScanLine, ShieldCheck } from "lucide-react";
+import { CircleCheck, Download, GitCommitHorizontal, GitFork, ShieldCheck } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { createLookup } from "../lib/wrap-api.js";
 import StoryPlayer from "./StoryPlayer.jsx";
 import ThermalWave from "./ThermalWave.jsx";
@@ -131,6 +132,7 @@ function recallEmptyWorkshop(state) {
 export default function WrapExperience() {
   const [connection, setConnection] = useState(null);
   const [connectionNotice, setConnectionNotice] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const [mode, setMode] = useState(null);
   const [input, setInput] = useState("");
   const [state, setState] = useState({ status: "idle" });
@@ -138,11 +140,28 @@ export default function WrapExperience() {
   const field = useRef(null);
   const showWrap = useRef(null);
   const restoreFocus = useRef(false);
+  const settleTimer = useRef(null);
   const lookup = useMemo(() => createLookup({ baseUrl: BASE_URL, onState: (next) => {
+    clearTimeout(settleTimer.current);
     if (next.connected && next.error?.code === "GITHUB_CONNECT_REQUIRED") {
       setConnection((current) => current && { ...current, username: null });
     }
-    setState(next.connected ? next : recallEmptyWorkshop(next));
+    if (next.status === "ready") {
+      const settled = next.connected ? next : recallEmptyWorkshop(next);
+      const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduced) {
+        setState(settled);
+        return;
+      }
+      setState((current) => (current.status === "loading"
+        ? { ...current, completing: true }
+        : settled));
+      settleTimer.current = setTimeout(() => {
+        setState(settled);
+      }, 420);
+      return;
+    }
+    setState(next);
   } }), []);
   useEffect(() => {
     if (DEMO) return;
@@ -168,7 +187,10 @@ export default function WrapExperience() {
     });
     return () => controller.abort();
   }, []);
-  useEffect(() => () => lookup.cancel(), [lookup]);
+  useEffect(() => () => {
+    clearTimeout(settleTimer.current);
+    lookup.cancel();
+  }, [lookup]);
   useEffect(() => {
     if (restoreFocus.current || state.status === "error") {
       (field.current ?? showWrap.current)?.focus();
@@ -177,16 +199,22 @@ export default function WrapExperience() {
   }, [state.status]);
 
   function goBack() {
+    clearTimeout(settleTimer.current);
     lookup.cancel();
     restoreFocus.current = true;
     setState({ status: "idle" });
   }
 
   async function signOut() {
+    setSigningOut(true);
     const response = await fetch(`${BASE_URL}/api/github/disconnect`, { method: "POST", credentials: "include" }).catch(() => null);
-    goBack();
-    if (response?.ok) setConnection((current) => current && { ...current, username: null });
-    else setConnectionNotice("Couldn’t sign out of GitHub. Open your wrap and try again.");
+    setSigningOut(false);
+    if (response?.ok) {
+      goBack();
+      setMode((current) => current ?? "github");
+      setConnection((current) => current && { ...current, username: null });
+      setConnectionNotice("");
+    } else setConnectionNotice("Couldn’t sign out of GitHub. Please try again.");
   }
 
   function focusLookup(event) {
@@ -197,12 +225,12 @@ export default function WrapExperience() {
   }
 
   if (state.status === "loading") {
-    return <Loading username={state.username} connected={state.connected} onCancel={goBack} />;
+    return <Loading username={state.username} connected={state.connected} completing={Boolean(state.completing)} onCancel={goBack} />;
   }
 
   if (state.status === "ready") {
     const { wrap } = state;
-    return <Result wrap={wrap} shareWrap={state.shareWrap} connected={state.connected} onBack={goBack} onSignOut={signOut}
+    return <Result wrap={wrap} shareWrap={state.shareWrap} connected={state.connected}
       onYear={(year) => lookup.submit(wrap.username, year, state.connected)} />;
   }
 
@@ -234,6 +262,7 @@ export default function WrapExperience() {
             <p className="launch-intro">Your commits, pull requests, and top projects turned into one shareable story.</p>
             <form onSubmit={(event) => {
               event.preventDefault();
+              if (signingOut) return;
               if (useGitHub) {
                 if (connection?.username) lookup.submit(connection.username, undefined, true);
                 return;
@@ -258,10 +287,13 @@ export default function WrapExperience() {
                     onChange={(event) => setInput(event.target.value)} aria-invalid={Boolean(fieldError)} aria-describedby={fieldError ? "username-error" : "scope-note"} />
                 </>}
               </div>
-              <button ref={showWrap} type="submit" disabled={useGitHub ? !connection?.username : !input.trim()}>Show Wrap</button>
+              <button ref={showWrap} type="submit" disabled={signingOut || (useGitHub ? !connection?.username : !input.trim())}>Show Wrap</button>
               {!useGitHub && fieldError && <p id="username-error" role="alert" className="error">{fieldError.message}</p>}
               <p id="scope-note" className="note">{useGitHub ? "Includes public and authorized private activity." : DEMO ? "Demo mode · Try meera-builds." : "Look up public GitHub activity."}</p>
             </form>
+            {useGitHub && connection?.username && <button type="button" className="link launch-sign-out" disabled={signingOut} onClick={signOut}>
+              {signingOut ? "Signing out…" : "Sign out"}
+            </button>}
             {connectionNotice && <p className="error" role="alert">{connectionNotice}</p>}
             {error && !fieldError && (
               <div role="alert" className="error">
@@ -397,26 +429,69 @@ export default function WrapExperience() {
   );
 }
 
-function Loading({ username, connected, onCancel }) {
+const LOADING_MILESTONES = [5, 13, 24, 37, 52, 68, 81, 93];
+const MILESTONE_EASE = [0.22, 1, 0.36, 1];
+
+function Loading({ username, connected, completing = false, onCancel }) {
   const heading = useRef(null);
+  const reduced = useReducedMotion();
+  const [percent, setPercent] = useState(LOADING_MILESTONES[0]);
+
   useEffect(() => { heading.current?.focus(); }, []);
+
+  useEffect(() => {
+    if (completing) {
+      setPercent(100);
+      return undefined;
+    }
+    if (reduced) {
+      setPercent(37);
+      return undefined;
+    }
+
+    const start = performance.now();
+    const stepMs = connected ? 1250 : 680;
+    let rafId = 0;
+
+    const tick = (now) => {
+      const index = Math.min(LOADING_MILESTONES.length - 1, Math.floor((now - start) / stepMs));
+      const next = LOADING_MILESTONES[index];
+      setPercent((current) => (next > current ? next : current));
+      if (index < LOADING_MILESTONES.length - 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [connected, completing, reduced]);
+
   return (
     <section className="loading-screen" aria-labelledby="loading-heading">
-      <div className="scanner" aria-hidden="true">
-        <div className="scanner-sweep" />
-        <i /><i /><i />
-        <ScanLine />
-      </div>
-      <div role="status" aria-live="polite">
-        <h1 ref={heading} id="loading-heading" tabIndex={-1}>{connected ? "Collecting your GitHub activity." : "Mapping your year."}</h1>
-        <p>{DEMO ? "Loading the sample story for" : connected ? "Checking the repositories GitHub authorized for" : "Following the public GitHub trail for"} <strong>@{username.replace(/^@/, "")}</strong>.{connected && " Your wrap opens when collection finishes."}</p>
+      <div className="launch-grain" aria-hidden="true" />
+      <div className="scanner-sweep" aria-hidden="true" />
+      <h1 ref={heading} id="loading-heading" tabIndex={-1} className="loading-sr-heading">
+        {connected ? "Collecting your GitHub activity." : "Mapping your year."}
+      </h1>
+      <div className="loading-stage" role="status" aria-live="polite" aria-label={`Loading ${username.replace(/^@/, "")}, ${percent}%`}>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.p
+            key={percent}
+            className="loading-percent"
+            initial={reduced ? false : { opacity: 0, y: 12, filter: "blur(5px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            exit={reduced ? undefined : { opacity: 0, y: -12, filter: "blur(5px)" }}
+            transition={{ duration: reduced ? 0 : 0.42, ease: MILESTONE_EASE }}
+          >
+            {percent}%
+          </motion.p>
+        </AnimatePresence>
       </div>
       <button type="button" className="loading-cancel" onClick={onCancel}>Cancel</button>
     </section>
   );
 }
 
-function Result({ wrap, shareWrap, connected, onBack, onYear, onSignOut }) {
+function Result({ wrap, shareWrap, connected, onYear }) {
   const heading = useRef(null);
   useEffect(() => { heading.current?.focus(); }, []);
   return (
@@ -426,22 +501,18 @@ function Result({ wrap, shareWrap, connected, onBack, onYear, onSignOut }) {
           <div>
             <h2 ref={heading} tabIndex={-1} id="result-heading">@{wrap.username} · {wrap.year}</h2>
             {DEMO && <p className="note">Demo mode · Sample activity</p>}
-            {wrap.coverage.state === "partial" ? (
-              <p className="notice" title={wrap.coverage.label}>{connected ? wrap.coverage.label : "Limited coverage"}</p>
-            ) : <p className="note">{wrap.coverage.label}</p>}
+            {wrap.coverage.state !== "partial" && <p className="note">{wrap.coverage.label}</p>}
           </div>
-          <div className="result-actions">
-            {wrap.releasedYears.length > 1 && (
+          {wrap.releasedYears.length > 1 && (
+            <div className="result-actions">
               <label>
                 <span className="sr-only">Edition</span>
                 <select value={wrap.year} onChange={(event) => onYear(Number(event.target.value))}>
                   {wrap.releasedYears.map((year) => <option key={year} value={year}>{year}</option>)}
                 </select>
               </label>
-            )}
-            {connected && <button type="button" onClick={onSignOut}>Sign out</button>}
-            <button className="new-wrap" type="button" onClick={onBack} aria-label="New wrap" title="New wrap"><RotateCcw aria-hidden="true" /><span>New wrap</span></button>
-          </div>
+            </div>
+          )}
         </header>
       } />
     </section>

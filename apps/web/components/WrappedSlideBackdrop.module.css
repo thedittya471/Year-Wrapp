@@ -1,0 +1,162 @@
+/* Hallmark · shape: Marquee Hero · genre: atmospheric · theme: Spotify Dark Pulse (DESIGN.md, brand 2026-12-03) · redesign: full · surface: absolute */
+.root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: var(--color-paper);
+}
+
+.cornerTop,
+.cornerBottom {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+.cornerTop {
+  top: 0;
+  height: 34%;
+}
+
+.cornerBottom {
+  bottom: 0;
+  height: 36%;
+}
+
+.angledPlume {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 44%;
+  pointer-events: none;
+}
+
+.portalWrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.portalHalo {
+  position: absolute;
+  width: min(84vw, 44rem);
+  height: min(60vh, 29rem);
+  border-radius: var(--radius-pill);
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--pop) 20%, transparent) 0%,
+    color-mix(in srgb, var(--flare, var(--pop)) 42%, transparent) 58%,
+    color-mix(in srgb, var(--color-foil-olive) 32%, transparent) 82%,
+    transparent 100%
+  );
+  filter: blur(28px);
+  opacity: 0.88;
+}
+
+.portalCore {
+  position: relative;
+  width: min(74vw, 38rem);
+  height: min(50vh, 24rem);
+  border-radius: var(--radius-pill);
+  background: radial-gradient(
+    circle at 50% 48%,
+    var(--color-paper) 58%,
+    color-mix(in srgb, var(--color-paper) 70%, var(--pop)) 90%,
+    color-mix(in srgb, var(--flare, var(--pop)) 36%, var(--color-paper)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--pop) 30%, transparent),
+    0 0 64px color-mix(in srgb, var(--pop) 18%, transparent);
+}
+
+.streaksWrap {
+  position: absolute;
+  inset: 0;
+  opacity: 0.72;
+}
+
+.streaksCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mosaicWrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0.52;
+}
+
+.mosaicGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-lg);
+  width: min(88vw, 60rem);
+  transform: rotate(-8deg) scale(1.06);
+}
+
+.mosaicGrid span {
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  background: color-mix(in srgb, var(--color-card-obsidian) 70%, transparent);
+}
+
+.mosaicGrid span[data-lit="true"] {
+  border-color: color-mix(in srgb, var(--pop) 36%, transparent);
+  background: color-mix(in srgb, var(--pop) 14%, var(--color-card-obsidian));
+}
+
+.mosaicGlow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 82% 88%,
+    color-mix(in srgb, var(--flare, var(--pop)) 20%, transparent),
+    transparent 52%
+  );
+}
+
+.orbWrap {
+  position: absolute;
+  top: 50%;
+  right: max(3vw, 1.5rem);
+  width: clamp(12rem, 26vw, 22rem);
+  height: clamp(12rem, 26vw, 22rem);
+  transform: translateY(-50%);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .orbWrap {
+    top: 14%;
+    right: -2.5rem;
+    width: 12rem;
+    height: 12rem;
+    opacity: 0.42;
+    transform: none;
+  }
+}
+
+.grain {
+  position: absolute;
+  inset: 0;
+  opacity: var(--texture-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 48%,
+    transparent 42%,
+    color-mix(in srgb, var(--color-paper-deep) 68%, transparent) 100%
+  );
+}

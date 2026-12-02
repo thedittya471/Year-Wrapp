@@ -4,31 +4,44 @@
   justify-content: center;
   gap: .45rem;
   min-height: 44px;
+  padding: 0 1.25rem;
   max-width: 100%;
   color: var(--ink);
-  background: var(--ground);
-  border-color: color-mix(in srgb, var(--ink) 42%, var(--ground));
-  font: 650 .78rem var(--mono);
+  background: color-mix(in srgb, var(--ground) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 42%, var(--ground));
+  border-radius: var(--radius-pill, 9999px);
+  font: 700 .85rem var(--font-body, var(--sans));
   text-align: start;
 }
+.action:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.action:active { transform: translateY(1px); }
 .action svg { width: 1rem; height: 1rem; flex: none; }
-.action[aria-pressed="true"] { background: var(--pop); color: var(--ground); }
+.action[aria-pressed="true"] {
+  background: var(--pop);
+  color: var(--color-button-ink);
+  border-color: transparent;
+}
 
-.orbitCard, .signalCard, .blueprintCard, .ticketCard, .notesCard {
+.orbitCard, .signalCard, .blueprintCard {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   align-items: center;
   gap: clamp(1.2rem, 4vw, 4.5rem);
 }
 .orbitCard { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+
 .orbitDisplay, .radar {
   position: relative;
   isolation: isolate;
   aspect-ratio: 1;
-  width: min(100%, 37rem);
+  width: min(100%, 34rem);
   margin-inline: auto;
   display: grid;
   place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  --spotlight-card-surface: color-mix(in srgb, var(--ground) 72%, var(--color-card-obsidian));
+  --spotlight-card-border: var(--line);
 }
 .orbitAssembly { position: absolute; inset: 0; }
 .orbitDisc {
@@ -41,63 +54,82 @@
   background: repeating-radial-gradient(transparent 0 18%, var(--line) 18.25% 18.45%, transparent 18.7% 20%);
 }
 .orbitDisc svg { width: 54%; height: 54%; color: var(--pop); }
-.orbitDisplay :global(.expedition-terrain) { position: absolute; inset: 3%; opacity: .8; pointer-events: none; }
+.orbitDisplay :global(.expedition-terrain) { position: absolute; inset: 3%; opacity: .82; pointer-events: none; }
 .orbitDisplay canvas { width: 100%; height: 100%; display: block; }
-.orbitDisplay .action, .radar .action { position: absolute; z-index: 1; bottom: 0; }
+.orbitDisplay .action, .radar .action { position: absolute; z-index: 2; bottom: 0; }
 
 .heatmapCard { display: grid; gap: 1.7rem; max-width: 86rem; width: 100%; margin-inline: auto; }
-.weekPanel { background: color-mix(in srgb, var(--pop) 8%, var(--ground)); padding: clamp(.65rem, 2vw, 1.7rem); border: 1px solid var(--line); }
-.weekGrid { display: grid; grid-template-columns: repeat(27, minmax(0, 1fr)); gap: clamp(2px, .35vw, 6px); }
-.weekGrid i { aspect-ratio: 1; background: var(--line); border: 1px solid var(--line); }
-.weekGrid [data-active="true"], .weekGrid[data-inverted="true"] [data-active="false"] { background: var(--pop); }
+.weekPanel {
+  padding: clamp(.85rem, 2.2vw, 1.85rem);
+  border-radius: 24px;
+  --spotlight-card-surface: color-mix(in srgb, var(--ground) 72%, var(--color-card-obsidian));
+  --spotlight-card-border: var(--line);
+}
+.weekGrid { display: grid; grid-template-columns: repeat(27, minmax(0, 1fr)); gap: var(--space-2xs); }
+.weekGrid i { aspect-ratio: 1; background: var(--line); border: 1px solid var(--line); border-radius: 3px; }
+.weekGrid [data-active="true"], .weekGrid[data-inverted="true"] [data-active="false"] { background: var(--pop); border-color: transparent; }
 .weekGrid[data-inverted="true"] [data-active="true"] { background: var(--line); }
-.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem; margin-top: .8rem; font: 600 .75rem var(--mono); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem; margin-top: .95rem; font: 600 .8rem var(--font-body, var(--sans)); }
 
-.summitCard { isolation: isolate; min-width: 0; }
-.summitCard > :last-child { margin-top: clamp(1.25rem, 6vw, 5rem); }
-.ridges { position: relative; min-height: clamp(10rem, 33vmin, 23rem); display: grid; align-items: end; justify-items: end; }
+.summitCard {
+  isolation: isolate;
+  min-width: 0;
+  padding: clamp(1.15rem, 3vw, 2.4rem);
+  border-radius: 24px;
+  border-top-left-radius: 76px;
+  --spotlight-card-surface: color-mix(in srgb, var(--ground) 72%, var(--color-card-obsidian));
+  --spotlight-card-border: var(--line);
+}
+.summitCard > :last-child { margin-top: clamp(1.25rem, 4vw, 3.25rem); }
+.ridges { position: relative; min-height: clamp(10rem, 31vmin, 21rem); display: grid; align-items: end; justify-items: end; border-radius: 16px; overflow: hidden; }
 .ridges > div { position: absolute; inset: 0; overflow: hidden; }
 .ridges span { position: absolute; inset: 0 -8%; background: var(--pop); clip-path: polygon(0 100%,22% 39%,33% 60%,47% 14%,76% 85%,91% 47%,100% 100%); opacity: .18; }
 .ridges span:nth-child(2) { background: var(--glow); transform: translate(8%, 18%) scale(1.14); opacity: .28; }
 .ridges span:nth-child(3) { background: linear-gradient(120deg, var(--flare), var(--pop)); transform: translate(var(--offset), 43%) scale(1.33); opacity: .55; transition: transform .45s ease; }
-.ridges .action { position: relative; margin: .75rem; }
+.ridges .action { position: relative; z-index: 2; margin: .75rem; }
 
 .terminalCard {
   max-width: 84rem;
   width: 100%;
   margin-inline: auto;
-  border: 1px solid var(--line);
-  border-radius: .8rem;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--flare) 17%, var(--ground)), var(--ground) 60%);
-  box-shadow: 0 1rem 0 color-mix(in srgb, var(--pop) 12%, transparent);
+  padding: 0;
+  border-radius: 24px;
+  border-top-left-radius: 68px;
+  --spotlight-card-surface: var(--color-card-obsidian);
+  --spotlight-card-border: var(--line);
+  box-shadow: 0 1.25rem 3rem var(--color-shadow-card);
 }
-.terminalBar, .command { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; padding: .75rem clamp(.75rem, 2.4vw, 2rem); font: .8rem var(--mono); }
-.terminalBar { border-bottom: 1px solid var(--line); }
+.terminalBar, .command { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; padding: .95rem clamp(1rem, 2.4vw, 2.25rem); font: 600 .85rem var(--font-body, var(--sans)); }
+.terminalBar { border-bottom: 1px solid var(--line); padding-inline-start: clamp(2.1rem, 4vw, 3.2rem); }
 .terminalBar svg { width: 1.1rem; color: var(--pop); }
-.terminalBar span { margin-right: auto; }
+.terminalBar span { margin-right: auto; letter-spacing: -.01em; }
 .terminalBar i { width: .55rem; aspect-ratio: 1; border-radius: 50%; background: var(--pop); }
 .terminalBar i:last-of-type { opacity: .4; }
 .terminalBody {
-  padding: clamp(1rem, 3vw, 2.8rem);
+  padding: clamp(1.35rem, 3.5vw, 3rem);
   background: repeating-linear-gradient(0deg, transparent 0 12px, var(--line) 12px 13px) right 7% center / 31% 62% no-repeat;
 }
-.terminalBody h3 { font-family: var(--mono); letter-spacing: -.07em; }
+.terminalBody h3 { font-family: var(--font-display, var(--sans)); letter-spacing: -.035em; }
 .command { border-top: 1px solid var(--line); }
 .command output { overflow-wrap: anywhere; }
 
 .radar {
   border-radius: 50%;
   color: var(--pop);
-  border: 1px solid var(--line);
   background: linear-gradient(90deg, transparent 49.7%, var(--line) 50%, transparent 50.3%),
     repeating-radial-gradient(transparent 0 10%, var(--line) 10.3% 10.7%, transparent 11% 14%);
 }
 .radar > svg { width: 22%; height: 22%; stroke-width: .75; }
 .sweep { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent 70%, var(--glow) 91%, var(--flare)); }
 
-.ticketCard, .notesCard { grid-template-columns: minmax(0, 1fr) minmax(0, .32fr); gap: 0; align-items: stretch; border: 1px solid var(--line); }
-.ticketCard { background: color-mix(in srgb, var(--pop) 6%, var(--ground)); }
-.ticketCard > :first-child, .notebook { padding: clamp(1rem, 4vw, 4rem); }
+.ticketShell, .notesShell {
+  padding: 0;
+  border-radius: 24px;
+  --spotlight-card-surface: color-mix(in srgb, var(--ground) 72%, var(--color-card-obsidian));
+  --spotlight-card-border: var(--line);
+}
+.ticketCard, .notesCard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .34fr); gap: 0; align-items: stretch; }
+.ticketCard > :first-child, .notebook { padding: clamp(1.1rem, 4vw, 3.6rem); }
 .stub, .notebookMargin {
   display: flex;
   min-width: 0;
@@ -105,9 +137,9 @@
   justify-content: center;
   align-items: flex-start;
   gap: .85rem;
-  padding: clamp(.8rem, 2.5vw, 2rem);
+  padding: clamp(.9rem, 2.5vw, 2rem);
   font: 650 .78rem var(--mono);
-  background: color-mix(in srgb, var(--pop) 13%, var(--ground));
+  background: color-mix(in srgb, var(--pop) 11%, var(--color-card-obsidian));
 }
 .stub { border-inline-start: 2px dashed var(--pop); transform-origin: left; transition: transform .4s ease; }
 .ticketCard[data-folded="true"] .stub { transform: perspective(460px) rotateY(-21deg); }
@@ -117,23 +149,63 @@
 .barcode i { flex: var(--width); background: var(--pop); }
 
 .blueprintCard { align-items: end; }
-.routeMap { position: relative; align-self: center; padding: clamp(.65rem, 2vw, 1.5rem); color: var(--pop); border: 1px solid var(--line); background: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 1.25rem 1.25rem; }
+.routeMap {
+  position: relative;
+  align-self: center;
+  padding: clamp(.8rem, 2vw, 1.65rem);
+  border-radius: 22px;
+  color: var(--pop);
+  --spotlight-card-surface: color-mix(in srgb, var(--ground) 76%, var(--color-card-obsidian));
+  --spotlight-card-border: var(--line);
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 1.25rem 1.25rem;
+}
 .routeMap > svg { width: 100%; display: block; }
 .routeMap .action { margin-top: .6rem; }
 
-.notesCard { grid-template-columns: minmax(0, 1fr) minmax(0, .31fr); perspective: 950px; border-width: 1px 1px 1px .45rem; }
+.notesShell { border-inline-start: .45rem solid var(--pop); }
+.notesCard { grid-template-columns: minmax(0, 1fr) minmax(0, .32fr); perspective: 950px; }
 .notebook { position: relative; background: repeating-linear-gradient(transparent 0 1.8rem, var(--line) 1.8rem calc(1.8rem + 1px)); }
 .notebookMargin { border-inline-start: 1px solid var(--line); overflow-wrap: anywhere; }
 
+.medalShell {
+  max-width: 68rem;
+  margin-inline: auto;
+  padding: clamp(1.35rem, 4vw, 3.2rem);
+  border-radius: 26px;
+  border-top-left-radius: 84px;
+  --spotlight-card-surface: var(--color-card-obsidian);
+  --spotlight-card-border: color-mix(in srgb, var(--pop) 30%, var(--line));
+}
 .medalCard, .auroraCard { display: grid; justify-items: center; gap: 1rem; text-align: center; }
+.foilTag {
+  padding: .28rem .8rem;
+  border-radius: var(--radius-pill, 9999px);
+  background: linear-gradient(90deg, var(--color-foil-gold), var(--color-foil-ice), var(--color-foil-mint));
+  color: var(--color-button-ink);
+  font-family: var(--font-display, var(--sans));
+  font-size: .74rem;
+  font-weight: 800;
+  letter-spacing: -.01em;
+}
 .medalCard p, .auroraCard p, .medalCard label, .auroraCard label { margin-inline: auto; justify-content: center; }
 .medalCard dl, .auroraCard dl { justify-content: center; }
 .medalCard ol, .auroraCard ol { text-align: start; }
-.medalDisplay { width: clamp(7rem, 25vmin, 14rem); aspect-ratio: 1; display: grid; place-items: center; color: var(--pop); position: relative; }
+.medalDisplay { width: clamp(7rem, 24vmin, 13.5rem); aspect-ratio: 1; display: grid; place-items: center; color: var(--pop); position: relative; }
 .medalDisplay span { position: absolute; inset: 0; background: repeating-conic-gradient(from -5deg, var(--line) 0 4deg, transparent 4deg 15deg); border-radius: 50%; mask-image: radial-gradient(transparent 30%, black 32%, transparent 73%); }
 .medalDisplay svg { width: 55%; height: 55%; }
 
-.auroraCard { position: relative; isolation: isolate; min-height: 64dvh; align-content: center; padding: clamp(1rem, 4vw, 4rem); overflow: hidden; border-radius: 9rem 9rem .8rem .8rem; border: 1px solid var(--line); }
+.auroraCard {
+  position: relative;
+  isolation: isolate;
+  min-height: 62dvh;
+  align-content: center;
+  padding: clamp(1.2rem, 4vw, 3.8rem);
+  overflow: hidden;
+  border-radius: 9rem 9rem 1.5rem 1.5rem;
+  --spotlight-card-surface: var(--color-card-obsidian);
+  --spotlight-card-border: color-mix(in srgb, var(--pop) 32%, var(--line));
+}
 .auroraSky { position: absolute; z-index: -1; inset: 0; overflow: hidden; }
 .auroraSky i { position: absolute; inset: 12% -16% 8%; transform: rotate(-22deg) translateY(var(--drift, 0)); opacity: .42; background: radial-gradient(ellipse, var(--flare), transparent 61%); transition: transform .8s ease; }
 .auroraSky i:nth-child(2) { inset: -20% 8% 45%; opacity: .48; background: radial-gradient(ellipse, var(--glow), transparent 67%); }
@@ -150,8 +222,7 @@
   .orbitDisplay, .radar { width: min(100%, 16rem); }
   .routeMap > svg { height: 8rem; }
   .weekGrid { grid-template-columns: repeat(14, minmax(0, 1fr)); }
-  .auroraCard { border-radius: 4rem 4rem .5rem .5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ridges span, .stub, .auroraSky i { transition: none; animation: none; }
+  .ridges span:nth-child(3), .stub, .auroraSky i { transition: none; }
 }

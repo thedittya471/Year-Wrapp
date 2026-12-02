@@ -1,0 +1,265 @@
+.card-swap-shell {
+  position: relative;
+  width: min(100% - 1rem, 20.5rem);
+  margin: clamp(1rem, 3vh, 1.75rem) 0 1.65rem;
+}
+
+.card-swap-deck {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  min-height: clamp(22rem, 48dvh, 27.5rem);
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 22px;
+  border-top-left-radius: 76px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-swap-deck:focus-visible {
+  outline: 2px solid var(--pop);
+  outline-offset: 4px;
+}
+
+.card-swap-back,
+.card-swap-front {
+  border: 1px solid color-mix(in srgb, var(--ink) 24%, var(--ground));
+  border-radius: inherit;
+}
+
+.card-swap-back {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-foil-ice) 42%, var(--color-card-obsidian)),
+    color-mix(in srgb, var(--color-foil-mint) 36%, var(--color-card-obsidian))
+  );
+  transform: translate(calc(var(--depth) * 0.55rem), calc(var(--depth) * 0.55rem));
+}
+
+.card-swap-back:nth-of-type(2) {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--pop) 48%, var(--color-card-obsidian)),
+    color-mix(in srgb, var(--flare) 40%, var(--color-card-obsidian))
+  );
+}
+
+.card-swap-front {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  align-items: stretch;
+  min-width: 0;
+  padding: 0;
+  color: var(--color-ink);
+  background:
+    radial-gradient(1px 1px at 14% 22%, color-mix(in srgb, var(--color-foil-gold) 55%, transparent) 95%, transparent),
+    radial-gradient(1.5px 1.5px at 78% 18%, color-mix(in srgb, var(--color-foil-ice) 45%, transparent) 95%, transparent),
+    radial-gradient(1px 1px at 36% 74%, color-mix(in srgb, var(--color-foil-gold) 45%, transparent) 95%, transparent),
+    radial-gradient(1px 1px at 66% 84%, color-mix(in srgb, var(--color-foil-mint) 40%, transparent) 95%, transparent),
+    var(--color-card-obsidian);
+  overflow: hidden;
+  box-shadow: 0 1rem 2.2rem var(--color-shadow-deep);
+}
+
+.card-swap-main {
+  display: grid;
+  gap: 0.55rem;
+  align-content: space-between;
+  min-width: 0;
+  padding: clamp(1.25rem, 3.5vw, 1.85rem);
+}
+
+.card-swap-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.card-swap-crest {
+  display: grid;
+  place-items: center;
+  width: 2.85rem;
+  height: 2.85rem;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--pop) 55%, var(--color-card-ring));
+  background: color-mix(in srgb, var(--pop) 18%, var(--color-card-obsidian));
+  color: var(--pop);
+  font-family: var(--font-display, var(--sans));
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.card-swap-rank {
+  color: var(--pop);
+  font: 700 0.76rem var(--mono);
+}
+
+.card-swap-name {
+  font-family: var(--font-display, var(--sans));
+  font-size: clamp(1.2rem, 3.2vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  color: var(--ink);
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.card-swap-divider {
+  display: block;
+  height: 1px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.card-swap-detail {
+  color: var(--soft);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.card-swap-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.card-swap-pips {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.card-swap-pips i {
+  flex: 0 0 1.25rem;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.card-swap-pips i[data-done="true"] {
+  background: color-mix(in srgb, var(--pop) 55%, transparent);
+}
+
+.card-swap-pips i[data-active="true"] {
+  flex: 0 0 2rem;
+  background: var(--pop);
+}
+
+.card-swap-action {
+  color: var(--pop);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.card-swap-spine {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 0.25rem;
+  background: linear-gradient(180deg, var(--color-foil-gold), var(--color-foil-ice) 52%, var(--color-foil-olive));
+  color: var(--color-button-ink);
+  font-family: var(--font-display, var(--sans));
+  font-weight: 800;
+}
+
+.card-swap-spine-brand {
+  writing-mode: vertical-rl;
+  font-size: 0.78rem;
+  letter-spacing: -0.02em;
+}
+
+.card-swap-spine-rank {
+  writing-mode: vertical-rl;
+  font-size: 0.62rem;
+  font-weight: 700;
+  opacity: 0.82;
+}
+
+.card-swap-spine-num {
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-swap-pack {
+  position: absolute;
+  inset: -6px;
+  z-index: 4;
+  display: grid;
+  grid-template-rows: 30px 1fr;
+  gap: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.card-swap-pack-strip {
+  border-radius: 6px 6px 2px 2px;
+  border-bottom: 2px dashed color-mix(in srgb, var(--color-button-ink) 35%, transparent);
+  background:
+    repeating-linear-gradient(180deg, transparent 0 3px, color-mix(in srgb, var(--color-ink) 25%, transparent) 3px 4px),
+    linear-gradient(110deg, var(--color-foil-ice), var(--color-card-disc) 45%, var(--color-foil-mint) 75%, var(--color-foil-gold));
+  box-shadow: 0 0.35rem 1rem var(--color-shadow-deep);
+}
+
+.card-swap-pack-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border-radius: 2px 2px 6px 6px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--color-ink) 22%, transparent) 0, transparent 10%, transparent 90%, color-mix(in srgb, var(--color-ink) 26%, transparent) 100%),
+    linear-gradient(130deg, var(--color-foil-ice), var(--color-card-disc) 38%, var(--color-foil-mint) 70%, var(--color-foil-gold));
+  color: var(--color-button-ink);
+  box-shadow: 0 1rem 2.4rem var(--color-shadow-deep);
+}
+
+.card-swap-pack-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.5rem;
+}
+
+.card-swap-pack-title {
+  display: grid;
+  font-family: var(--font-display, var(--sans));
+  font-size: clamp(1.65rem, 5vw, 2.55rem);
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.04em;
+}
+
+.card-swap-pack-brand {
+  writing-mode: vertical-rl;
+  font-family: var(--font-display, var(--sans));
+  font-size: clamp(1rem, 2.6vw, 1.45rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.card-swap-pack-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-swap-pack {
+    display: none;
+  }
+}
