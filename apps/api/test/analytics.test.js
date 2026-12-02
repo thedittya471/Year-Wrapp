@@ -8,12 +8,15 @@ it("ranks observed projects by distinct days and keeps calendar and author-date 
     window: { start: "2026-01-01T00:00:00Z", end: "2027-01-01T00:00:00Z" },
     calendar: { contributions: 80, restrictedContributions: 12 },
     repos: [{ id: "z", fullName: "me/z", language: "JavaScript" }, { id: "a", fullName: "me/a", language: "CSS" }],
-    activities: [first, first, a("b", "a", "2026-03-08T04:00:00Z"), a("c", "z", "2026-03-09T04:00:00Z"),
+    artifacts: [{ id: "a", url: "https://github.com/me/z/commit/abc", title: "Start project" }, { id: "b", url: "https://github.com/me/a/commit/def" }],
+    activities: [a("b", "a", "2026-03-08T04:00:00Z"), a("older", "z", "2025-12-31T04:00:00Z"), first, first, a("c", "z", "2026-03-09T04:00:00Z"),
       a("pr", "a", "2026-03-08T12:00:00Z", "pr_opened"), a("pr", "a", "2027-01-01T00:00:00Z", "pr_merged")],
   };
   const report = summarizeActivity(snapshot, "America/New_York");
   expect(report).toMatchObject({
     activeDays: 3, activeWeeks: 2, counts: { commit_authored: 3, pr_opened: 1 },
+    firstCommit: { date: "2026-03-07", repo: "me/z", title: "Start project", url: "https://github.com/me/z/commit/abc" },
+    languageCount: 2,
     topRepos: [{ name: "me/z", activeDays: 2 }, { name: "me/a", activeDays: 1 }],
     calendar: { contributions: 80, restrictedContributions: 12 },
     cadence: { longestStreak: 3, busiestMonth: 3, busiestMonthDays: 3 },

@@ -53,6 +53,11 @@ describe("validateWrap rejects", () => {
     expect(bad((w) => (w.receipts[0].url = "javascript:alert(1)")).ok).toBe(false);
   });
   it("an error payload", () => expect(validateWrap(load("error")).ok).toBe(false));
+  it("more than two additional archetypes or a malformed one", () => {
+    const badge = { title: "Example badge", proof: "Observed activity." };
+    expect(bad((w) => { w.archetypes = { additional: [badge, badge, badge] }; }).errors).toContain("invalid archetypes");
+    expect(bad((w) => { w.archetypes = { additional: [{ title: badge.title }] }; }).errors).toContain("invalid archetypes");
+  });
 });
 
 describe("validateWrap accepts", () => {

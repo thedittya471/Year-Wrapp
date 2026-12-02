@@ -83,6 +83,12 @@ export function validateWrap(w) {
       if (a.activeWeeks !== undefined && !count(a.activeWeeks)) errors.push("active weeks must be a count");
       if (a.topRepos !== undefined && !list(a.topRepos, "activeDays")) errors.push("invalid top projects");
       if (a.languages !== undefined && !list(a.languages, "repositories")) errors.push("invalid languages");
+      if (a.languageCount !== undefined && (!count(a.languageCount) || a.languageCount > a.repositories ||
+          (Array.isArray(a.languages) && a.languageCount < a.languages.length))) errors.push("invalid language count");
+      for (const [milestone, label] of [[a.firstCommit, "first commit"], [a.firstRelease, "first release"]]) {
+        if (milestone !== undefined && (!isObj(milestone) || !isDate(milestone.date) || !isStr(milestone.repo) ||
+            typeof milestone.title !== "string" || !isHttpsUrl(milestone.url))) errors.push(`invalid ${label}`);
+      }
       if (a.calendar !== undefined && (!isObj(a.calendar) || !count(a.calendar.contributions) ||
           (a.calendar.restrictedContributions !== undefined && !count(a.calendar.restrictedContributions)))) errors.push("invalid calendar counts");
       if (a.rhythm !== undefined && (!isObj(a.rhythm) || !isStr(a.rhythm.timeZone) ||
@@ -102,10 +108,15 @@ export function validateWrap(w) {
     }
   }
 
-  if (w.archetypes !== undefined && (!isObj(w.archetypes) || ["main", "bonus", "tier"].some((key) => {
-    const entry = w.archetypes[key];
-    return entry !== undefined && (!isObj(entry) || !isStr(entry.title) || !isStr(entry.proof));
-  }))) errors.push("invalid archetypes");
+  if (w.archetypes !== undefined) {
+    const { archetypes } = w;
+    const isBadge = (entry) => isObj(entry) && isStr(entry.title) && isStr(entry.proof);
+    if (!isObj(archetypes) || ["main", "bonus", "tier"].some((key) => archetypes[key] !== undefined && !isBadge(archetypes[key])) ||
+        (archetypes.additional !== undefined && (!Array.isArray(archetypes.additional) ||
+          archetypes.additional.length > 2 || !archetypes.additional.every(isBadge)))) {
+      errors.push("invalid archetypes");
+    }
+  }
 
   const receipts = Array.isArray(w.receipts) ? w.receipts : (errors.push("receipts must be an array"), []);
   const receiptIds = uniqueIds(receipts, "receipt", errors);

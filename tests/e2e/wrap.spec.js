@@ -22,39 +22,35 @@ const fulfill = (page, body, status = 200) => page.route("**/api/wrap*", (r) => 
 
 test("real two-origin public journey: story, receipts, and replay", async ({ page, request }, info) => {
   const w = watch(page);
-  const slideImages = [];
-  page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/wrap/")) slideImages.push(request.url()); });
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Connect GitHub" })).toHaveCount(0);
   expect((await request.get(`${API}/api/github/session`)).status()).toBe(404);
   await submit(page, handle(info, "meera"));
   await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of [0-9]+/);
-  expect(Number(await scene(page).getAttribute("aria-valuemax"))).toBeGreaterThan(4);
+  await expect(page.getByRole("heading", { name: "Your first observed commit." })).toBeVisible();
+  await expect(page.getByRole("link", { name: /View commit on GitHub/ })).toHaveAttribute("href", /\/commit\//);
   expect(w.wraps).toBe(1);
 
   await go(page, 2);
   await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 2 of [0-9]+/);
-  await expect(page.getByRole("paragraph").and(page.getByText("July 12", { exact: true }))).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Campus-map took shape." })).toBeVisible();
-  await expect(page.getByText("“Add map” → “Add search” by August 20.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Look how far you went." })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Projects you started." })).toBeVisible();
   await page.getByRole("button", { name: /Receipts/ }).click();
-  await expect(page.getByRole("heading", { name: "Look how far you went." })).toBeVisible();
-  await expect(page.locator("#receipts")).toContainText("Commits");
+  await expect(page.locator("#receipts")).toContainText("Public PRs merged");
   await expect(page.locator("#receipts a")).toHaveCount(3);
   await expect(page.locator("#receipts a").first()).toHaveAttribute("href", /^https:\/\/github\.com\//);
   await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 2 of [0-9]+/); // opening receipts keeps the scene
   await page.getByRole("button", { name: /Receipts/ }).click();
 
   await go(page, 3);
-  await expect(page.getByRole("heading", { name: "The repos you came back to." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your top projects." })).toBeVisible();
   await go(page, 4);
-  await expect(page.locator('[data-chapter="crossing"]')).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your merged pull requests." })).toBeVisible();
 
   await toEnd(page);
   await expect(page.locator('[data-chapter="ending"]')).toBeVisible();
-  await expect(page.getByRole("heading", { name: "From your repo to someone else’s." })).toBeVisible();
-  await expect(page.getByRole("img", { name: /The Repeat Builder.*active days.*commits.*pr merged/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "From your repo to someone else’s." })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Receipts/ })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: /The Repeat Builder.*commits.*active days.*prs merged/i })).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent("download"), page.getByRole("link", { name: "Download PNG" }).click(),
   ]);
@@ -67,7 +63,6 @@ test("real two-origin public journey: story, receipts, and replay", async ({ pag
   await go(page, 1);
   await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of [0-9]+/);
   expect(w.wraps).toBe(1); // navigation, receipts, and replay use the original response
-  expect([...new Set(slideImages)]).toEqual(["http://localhost:3100/wrap/calendar.jpg"]);
 });
 
 test("switching editions keeps the handle", async ({ page }, info) => {
@@ -117,9 +112,8 @@ test("partial fixture: notice and card", async ({ page }) => {
 test("one-commit wrap shows a language card before the finale", async ({ page }) => {
   await page.goto("/");
   await submit(page, "one-commit");
-  const total = Number(await scene(page).getAttribute("aria-valuemax"));
-  await go(page, total - 1);
-  await expect(page.getByRole("heading", { name: "TypeScript", exact: true })).toBeVisible();
+  await go(page, 5);
+  await expect(page.getByRole("button", { name: /Rank 1, TypeScript/ })).toBeVisible();
   await toEnd(page);
   await expect(page.getByRole("link", { name: "Download PNG" })).toBeVisible();
 });
@@ -269,6 +263,7 @@ test("each slide has a distinct design and automatic colors without playback or 
   const total = Number(await scene(page).getAttribute("aria-valuemax"));
   for (let n = 2; n <= total; n++) {
     await go(page, n);
+    await expect(card).not.toHaveAttribute("data-card-design", designs.at(-1));
     designs.push(await card.getAttribute("data-card-design"));
     if (n === 2) await expect(region).not.toHaveCSS("background-color", firstColor);
   }
@@ -278,9 +273,9 @@ test("each slide has a distinct design and automatic colors without playback or 
   await expect(region).toHaveCSS("background-color", firstColor);
 });
 
-test("all ten card components render and their local controls respond", async ({ page, isMobile }) => {
+test("the recap caps long stories at fifteen slides and retains the share card", async ({ page, isMobile }) => {
   const wrap = fixture("builder");
-  wrap.scenes = Array.from({ length: 11 }, (_, i) => ({
+  wrap.scenes = Array.from({ length: 17 }, (_, i) => ({
     ...wrap.scenes[i % wrap.scenes.length], id: `component-${i}`,
   }));
   wrap.scenes[0].visual = "repo";
@@ -293,8 +288,9 @@ test("all ten card components render and their local controls respond", async ({
   await page.goto("/");
   await submit(page, wrap.username);
   const card = page.locator("[data-card-design]");
+  await expect(scene(page)).toHaveAttribute("aria-valuemax", "15");
   const visited = new Set();
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 9; i++) {
     const type = await card.getAttribute("data-card-design");
     visited.add(type);
     const action = card.getByRole("button", { name: actions[type], exact: true });
@@ -302,23 +298,31 @@ test("all ten card components render and their local controls respond", async ({
     else await action.press("Enter");
     if (["heatmap", "ticket", "field-notes"].includes(type)) await expect(action).toHaveAttribute("aria-pressed", "true");
     if (type === "terminal") await expect(action).toHaveAttribute("aria-expanded", "true");
-    if (i < 9) await go(page, i + 2);
+    await go(page, i + 2);
+    await expect(card).not.toHaveAttribute("data-card-design", type);
   }
+  visited.add(await card.getAttribute("data-card-design"));
   expect(visited.size).toBe(10);
+  await toEnd(page);
+  await expect(page.getByRole("figure", { name: "Your share card" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download PNG" })).toBeVisible();
 });
 
 
 test("mobile swipe turns slides in both directions", async ({ page, isMobile }) => {
   test.skip(!isMobile, "requires the mobile touch profile");
   const wrap = fixture("builder");
+  wrap.activity = { activeDays: 20, activeWeeks: 16, repositories: 3, counts: { repo_created: 3 } };
   wrap.archetypes = {
-    main: { title: "The Explorer", proof: "You worked in several projects." },
+    main: { title: "Vibe Coder", proof: "I just know it" },
     tier: { title: "Silver Consistency", proof: "You contributed in at least 16 weeks." },
   };
   await fulfill(page, wrap);
   await page.goto("/");
   await submit(page, wrap.username);
   await expect(scene(page)).toHaveAttribute("aria-valuenow", "1");
+  await expect(page.getByRole("heading", { name: "Vibe Coder" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Silver Consistency" })).toBeVisible();
   const devtools = await page.context().newCDPSession(page);
   const swipe = async (from, to) => {
     const y = 300;
@@ -330,16 +334,11 @@ test("mobile swipe turns slides in both directions", async ({ page, isMobile }) 
   };
   await swipe(280, 120);
   await expect(scene(page)).toHaveAttribute("aria-valuenow", "2");
+  await expect(page.getByRole("heading", { name: "Projects you started." })).toBeVisible();
   await swipe(120, 280);
   await expect(scene(page)).toHaveAttribute("aria-valuenow", "1");
-
-  await go(page, Number(await scene(page).getAttribute("aria-valuemax")) - 2);
-  await expect(page.getByRole("heading", { name: "The Explorer" })).toBeVisible();
-  await swipe(280, 120);
+  await expect(page.getByRole("heading", { name: "Vibe Coder" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Silver Consistency" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "The Explorer" })).toHaveCount(0);
-  await swipe(120, 280);
-  await expect(page.getByRole("heading", { name: "The Explorer" })).toBeVisible();
 });
 
 test("slide backgrounds stay still as the story advances", async ({ page }) => {
@@ -353,83 +352,76 @@ test("slide backgrounds stay still as the story advances", async ({ page }) => {
   expect(await backdrop.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
 });
 
-test("story moments lead into related graphs and rankings before the share card", async ({ page }) => {
+test("recap follows the requested order and both top-three stacks can be dismissed", async ({ page, isMobile }) => {
   const wrap = fixture("builder");
   wrap.activity = {
-    activeDays: 8, activeWeeks: 3, repositories: 2,
-    counts: { repo_created: 2, review_submitted: 3, issue_opened: 1, release_published: 1 },
+    activeDays: 8, activeWeeks: 3, repositories: 25,
+    counts: { repo_created: 2, release_published: 1, pr_merged: 3, commit_authored: 10, review_submitted: 2, issue_opened: 1 },
+    firstCommit: { date: "2026-07-12", repo: "meera-builds/campus-map", title: "Add map", url: wrap.receipts[0].url },
+    firstRelease: { date: "2026-08-05", repo: "meera-builds/campus-map", title: "v1.0.0", url: "https://github.com/meera-builds/campus-map/releases/tag/v1.0.0" },
+    languageCount: 6,
     cadence: { longestStreak: 4, busiestMonth: 8, busiestMonthDays: 5,
       monthlyActiveDays: [0, 0, 0, 0, 0, 0, 3, 5, 0, 0, 0, 0] },
-    calendar: { contributions: 35, restrictedContributions: 6 },
     topRepos: [{ name: "meera-builds/campus-map", activeDays: 5 }, { name: "example/docs", activeDays: 3 },
       { name: "example/status-dashboard", activeDays: 3 }, { name: "example/notes", activeDays: 2 }],
     languages: [{ name: "TypeScript", repositories: 10 }, { name: "JavaScript", repositories: 9 },
       { name: "HTML", repositories: 2 }, { name: "PLpgSQL", repositories: 1 }, { name: "Python", repositories: 1 }],
-    rhythm: { timeZone: "Asia/Kolkata", commitDays: 6, nightDays: 3 },
   };
   wrap.archetypes = {
-    main: { title: "The Explorer", proof: "You worked in several projects." },
+    main: { title: "Vibe Coder", proof: "I just know it" },
+    additional: [
+      { title: "Commit Spammer", proof: "You authored more than 100 observed commits in each of 2 repositories." },
+      { title: "The Collaborator", proof: "You reviewed work on several days." },
+    ],
+    bonus: { title: "Night Owl", proof: "You often committed at night." },
     tier: { title: "Silver Consistency", proof: "Your contribution record earned this." },
   };
   await fulfill(page, wrap);
   await page.goto("/");
   await submit(page, wrap.username);
-  await expect(scene(page)).toHaveAttribute("aria-valuemax", String(wrap.scenes.length + 10));
-  for (const [index, [title, detail]] of [
-    ["It started in July with campus-map.", "GitHub evidence"],
-    ["The repos you came back to.", "meera-builds/campus-map"],
-    ["Your go-to languages.", "TypeScript"],
-    ["In August, another change added search.", "GitHub evidence"],
-    ["August was your busiest month.", "5 active days"],
-    ["You kept coming back.", "Consecutive active days"],
-    ["You shipped a release.", "Releases published"],
-    ["When you hit commit.", "Asia/Kolkata"],
-    ["Look how far you went.", "Observed active days"],
-    ["The view from GitHub.", "Restricted contributions"],
-    ["The Explorer", "You worked in several projects."],
+  await expect(scene(page)).toHaveAttribute("aria-valuemax", "12");
+  const badges = page.getByRole("list", { name: "Earned badges" });
+  await expect(badges.getByRole("heading")).toHaveText([
+    "Vibe Coder", "Commit Spammer", "The Collaborator", "Night Owl", "Silver Consistency",
+  ]);
+  for (const [index, [title, data]] of [
+    ["Your first observed commit.", { link: "View commit on GitHub", url: wrap.activity.firstCommit.url }],
+    ["Congrats on your first release this year!", { link: "View release on GitHub", url: wrap.activity.firstRelease.url }],
+    ["Projects you started.", { count: 2 }],
+    ["Your top projects.", { cards: ["meera-builds/campus-map", "example/docs", "example/status-dashboard"] }],
+    ["Languages you used.", { count: 6 }],
+    ["Your top languages.", { cards: ["TypeScript", "JavaScript", "HTML"] }],
+    ["Your merged pull requests.", { count: 3 }],
   ].entries()) {
-    await go(page, 2 + index);
+    await go(page, index + 2);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
-    await expect(page.locator("[data-chapter]")).toContainText(detail);
-    await expect(page.locator("#receipts")).toHaveCount(0);
-    if (title === "Your go-to languages.") {
-      const podium = page.getByRole("list", { name: "Language podium" });
-      const positions = await Promise.all(["JavaScript", "TypeScript", "HTML"].map(async (name) =>
-        (await podium.getByText(name, { exact: true }).boundingBox()).x));
-      expect(positions[0]).toBeLessThan(positions[1]);
-      expect(positions[1]).toBeLessThan(positions[2]);
-      const remaining = page.getByRole("list", { name: "Additional languages" });
-      await expect(remaining).toContainText("PLpgSQL");
-      await expect(remaining).toContainText("Python");
-    }
-    if (title === "The repos you came back to.") {
-      const podium = page.getByRole("list", { name: "Repository podium" });
-      const positions = await Promise.all(["example/docs", "meera-builds/campus-map", "example/status-dashboard"].map(async (repo) =>
-        (await podium.getByRole("listitem").filter({ hasText: repo }).boundingBox()).x));
-      expect(positions[0]).toBeLessThan(positions[1]);
-      expect(positions[1]).toBeLessThan(positions[2]);
-      await expect(podium.getByText("Rank 02", { exact: true })).toHaveCount(2);
-      await expect(page.getByRole("list", { name: "Additional repositories" })).toContainText("example/notes");
-    }
-    if (title === "August was your busiest month.") {
-      const scrubber = page.getByRole("slider", { name: "Explore your months" });
-      await expect(scrubber).toHaveAttribute("aria-valuetext", "August: 5 active days");
-      await scrubber.press("ArrowLeft");
-      await expect(scrubber).toHaveAttribute("aria-valuetext", "July: 3 active days");
-      await expect(scene(page)).toHaveAttribute("aria-valuenow", String(2 + index));
-      await page.getByRole("button", { name: "June: 0 active days" }).click();
-      await expect(scrubber).toHaveAttribute("aria-valuetext", "June: 0 active days");
+    if (data.link) await expect(page.getByRole("link", { name: new RegExp(data.link) })).toHaveAttribute("href", data.url);
+    if (data.count) await expect(page.locator("[data-chapter] strong > [aria-hidden=true]")).toHaveText(String(data.count));
+    if (data.cards) {
+      const stack = page.getByRole("button", { name: /Rank |Replay stack/ });
+      for (const [rank, name] of data.cards.entries()) {
+        await expect(stack).toHaveAttribute("aria-label", new RegExp(`^Rank ${rank + 1}, ${name},`));
+        if (isMobile) await stack.tap();
+        else await stack.press("Enter");
+        await expect(scene(page)).toHaveAttribute("aria-valuenow", String(index + 2));
+      }
+      await expect(stack).toHaveAccessibleName("Replay stack");
+      await stack.click();
+      await expect(stack).toHaveAttribute("aria-label", /^Rank 1,/);
     }
   }
-  const achievements = page.locator('[data-chapter="achievements"]');
-  await expect(achievements).toContainText("Badge 1 of 2");
-  await expect(achievements.getByRole("heading", { name: "Silver Consistency" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(achievements.getByRole("heading", { name: "Silver Consistency" })).toBeVisible();
-  await expect(achievements).toContainText("Badge 2 of 2");
-  await expect(achievements.getByRole("heading", { name: "The Explorer" })).toHaveCount(0);
-  await page.keyboard.press("ArrowLeft");
-  await expect(achievements.getByRole("heading", { name: "The Explorer" })).toBeVisible();
+  await go(page, 9);
+  await expect(page.getByRole("heading", { name: "Your year in activity." })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Observed active days by month" })).toContainText("August 5 active days");
+  await expect(page.getByText("Longest streak in days")).toBeVisible();
+  await go(page, 10);
+  await expect(page.getByRole("heading", { name: "How you collaborated." })).toBeVisible();
+  await expect(page.getByText("Reviews submitted")).toBeVisible();
+  await expect(page.getByText("Issues filed")).toBeVisible();
+  await expect(page.getByText("PRs opened")).toHaveCount(0);
+  await go(page, 11);
+  await expect(page.getByRole("heading", { name: "In August, another change added search." })).toBeVisible();
   await toEnd(page);
+  await expect(page.getByRole("img", { name: /Vibe Coder.*10 commits.*4 longest streak.*TypeScript.*August led with 5 active days/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Download PNG" })).toBeVisible();
 });

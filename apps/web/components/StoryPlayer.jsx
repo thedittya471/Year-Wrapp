@@ -15,7 +15,7 @@ import styles from "./StoryPlayer.module.css";
 const CHAPTERS = {
   opening: "Departure", activity: "Distance covered", projects: "Project map",
   languages: "Your toolkit", crossing: "Crossing paths", milestone: "Milestone",
-  ending: "The reveal", base: "Base camp",
+  ending: "Your recap", base: "Base camp",
   cadence: "Consistency", season: "Activity by month", launches: "New projects", care: "Your work",
   achievements: "Achievements",
 };
@@ -137,10 +137,8 @@ export default function StoryPlayer({ wrap, header, demo }) {
       GitHub evidence · {evidence.map((receipt, n) => <span key={receipt.id}>{n > 0 && " · "}<ReceiptLink receipt={receipt} compact /></span>)}
     </p>}
   </div>;
-  const sceneBody = shown === last ? <div className={styles.shareFinale}>
-    {scene.text && content}
-    <ShareCard wrap={wrap} colors={palette} demo={demo} />
-  </div> : scene.stat ? <WrapStats scene={scene} reduced={reduced} year={wrap.year} />
+  const sceneBody = shown === last ? <ShareCard wrap={wrap} demo={demo} />
+    : scene.stat ? <WrapStats scene={scene} reduced={reduced} />
     : scene.octoberRun ? <OctoberChapter scene={scene} year={wrap.year} beat={view.beat} reduced={reduced} />
       : art ? <div className={styles.heroCopy}>{content}</div>
         : <Card scene={scene} activity={wrap.activity} colors={palette} reduced={reduced}>{content}</Card>;
@@ -227,9 +225,9 @@ export default function StoryPlayer({ wrap, header, demo }) {
         <button type="button" className={styles.directionButton} aria-label="Previous scene" disabled={index === 0 && beat === 0} onClick={() => move(-1)}>
           <ArrowLeft aria-hidden="true" />
         </button>
-        <button ref={receiptTrigger} type="button" className={styles.evidenceButton} aria-expanded={receiptsOpen} aria-controls="receipts" onClick={() => setReceiptsOpen((open) => !open)}>
+        {index < last && <button ref={receiptTrigger} type="button" className={styles.evidenceButton} aria-expanded={receiptsOpen} aria-controls="receipts" onClick={() => setReceiptsOpen((open) => !open)}>
           <ReceiptText aria-hidden="true" /> Receipts <span>{wrap.receipts.length}</span>
-        </button>
+        </button>}
         {index < last && <button type="button" className={styles.continueButton} onClick={() => move(1)}>
           {OCTOBER_CONTROLS[slides[index].octoberRun?.kind]?.[beat] ?? "Continue"} <ArrowRight aria-hidden="true" />
         </button>}
@@ -243,13 +241,13 @@ export default function StoryPlayer({ wrap, header, demo }) {
           </div>
           {scene.octoberRun && <p>{scene.caption}</p>}
           {wrap.receipts.length === 0 ? <p>No public links for this recap.</p> : <ul>{wrap.receipts.map((receipt) => <li key={receipt.id}><ReceiptLink receipt={receipt} /></li>)}</ul>}
-          {slides.filter(({ stat }) => stat).map(({ id, text, metric, ranking, facts, caption, awards }) => (
+          {slides.filter(({ stat }) => stat).map(({ id, text, metric, ranking, facts, caption, badges }) => (
             <section key={id} className={styles.receiptDetail}>
               <h4>{text}</h4>
               {metric && <p><strong>{metric.value.toLocaleString()}</strong> {metric.label}</p>}
               {facts?.length > 0 && <ul>{facts.map(([value, label]) => <li key={label}>{label} · {value.toLocaleString()}</li>)}</ul>}
               {ranking?.length > 0 && <ol>{ranking.map(({ name, detail }) => <li key={name}>{name} · {detail}</li>)}</ol>}
-              {awards?.length > 0 && <ul>{awards.map(({ title, proof }) => <li key={title}><strong>{title}</strong> {proof}</li>)}</ul>}
+              {badges?.length > 0 && <ul>{badges.map(({ title, proof }) => <li key={title}><strong>{title}</strong> {proof}</li>)}</ul>}
               {caption && <p>{caption}</p>}
             </section>
           ))}

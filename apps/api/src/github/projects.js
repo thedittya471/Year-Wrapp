@@ -4,6 +4,16 @@ const MAX_ORIGINS = 5; // most recent older owned repos kept as flashbacks / qui
 
 const inWindow = (w, iso) => iso >= w.start && iso < w.end;
 const title = (message) => message.split("\n")[0].slice(0, 80);
+const AI_COAUTHOR_NAMES = new Set(["ai", "claude code", "copilot", "copilot[bot]", "github copilot", "codex", "codex[bot]", "cursor agent", "cursoragent", "gemini code assist"]);
+const AI_COAUTHOR_EMAILS = new Set(["noreply@anthropic.com", "copilot@github.com", "cursoragent@cursor.com"]);
+
+function creditsAiCoauthor(message) {
+  const footer = message.trimEnd().split(/\r?\n[ \t]*\r?\n/).at(-1);
+  return footer.split(/\r?\n/).some((line) => {
+    const match = /^co-authored-by:[ \t]*(.+?)(?:[ \t]+<?([^<>\s]+@[^<>\s]+)>?)?$/i.exec(line.trimEnd());
+    return match && (AI_COAUTHOR_NAMES.has(match[1].toLowerCase()) || AI_COAUTHOR_EMAILS.has(match[2]?.toLowerCase()));
+  });
+}
 
 /**
  * Attributable project work. Inputs come from discover(): { profile, repos, candidates, ownedRepoIds }.
@@ -63,7 +73,9 @@ export async function collectProjects(session, { profile, repos, candidates, own
       if (!inWindow(window, when)) continue;
       const id = `${repo.id}:${c.sha}`;
       if (artifacts.has(id)) continue; // duplicate SHA
-      artifacts.set(id, { id, kind: "commit", repoId: repo.id, actorId: profile.id, url: `${repo.url}/commit/${c.sha}`, title: title(c.commit.message ?? "") });
+      const message = c.commit.message ?? "";
+      artifacts.set(id, { id, kind: "commit", repoId: repo.id, actorId: profile.id, url: `${repo.url}/commit/${c.sha}`,
+        title: title(message), ...(creditsAiCoauthor(message) && { aiCoauthor: true }) });
       activities.push({ artifactId: id, repoId: repo.id, kind: "commit_authored", occurredAt: when, subjectId: profile.id });
     }
   }

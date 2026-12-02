@@ -58,17 +58,38 @@ export function describeArchetype(snapshot, activity) {
   const collaboration = new Set(snapshot.activities
     .filter(({ kind, repoId }) => kind === "review_submitted" || (kind === "pr_merged" && repoOwners.get(repoId) !== snapshot.profile.id))
     .map(({ occurredAt }) => occurredAt.slice(0, 10)));
-  const explored = activity.topRepos.filter(({ activeDays }) => activeDays >= 2);
-  const anchor = activity.topRepos[0];
-  const describe = (title, proof) => ({ title, proof });
-  let main = null;
-  if (collaboration.size >= 4 && collaboration.size * 3 >= activity.activeDays) {
-    main = describe("The Collaborator", `You reviewed work or landed changes in other repositories on ${collaboration.size} observed days.`);
-  } else if (explored.length >= 3 && (!anchor || anchor.activeDays * 2 < activity.activeDays)) {
-    main = describe("The Explorer", `You contributed on multiple days to at least ${explored.length} projects.`);
-  } else if (activity.activeWeeks >= 8) {
-    main = describe("The Steady Builder", `We observed contributions in ${activity.activeWeeks} different weeks.`);
+  const commitsByDay = new Map();
+  const commitsByRepo = new Map();
+  for (const { kind, occurredAt, repoId } of snapshot.activities) {
+    if (kind !== "commit_authored") continue;
+    const date = occurredAt.slice(0, 10);
+    commitsByDay.set(date, (commitsByDay.get(date) ?? 0) + 1);
+    commitsByRepo.set(repoId, (commitsByRepo.get(repoId) ?? 0) + 1);
   }
+  const burst = [...commitsByDay.values()].some((count) => count >= 10 && count <= 15);
+  const cutoff = Date.parse(snapshot.window.end);
+  const latestProject = snapshot.repos.filter(({ ownerId, fork, createdAt }) =>
+    ownerId === snapshot.profile.id && !fork && Date.parse(createdAt) < cutoff)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  const creditsAi = latestProject && snapshot.artifacts?.some(({ kind, repoId, aiCoauthor }) =>
+    kind === "commit" && repoId === latestProject.id && aiCoauthor);
+  const describe = (title, proof) => ({ title, proof });
+  const archetypes = [];
+  if (creditsAi || burst) {
+    archetypes.push(describe("Vibe Coder", "I just know it"));
+  }
+  const commitThreshold = 100;
+  const busyRepos = [...commitsByRepo.values()].filter((count) => count > commitThreshold).length;
+  if (busyRepos >= 2) {
+    archetypes.push(describe("Commit Spammer", `You authored more than ${commitThreshold} observed commits in each of ${busyRepos} repositories.`));
+  }
+  if (collaboration.size >= 4 && collaboration.size * 3 >= activity.activeDays) {
+    archetypes.push(describe("The Collaborator", `You reviewed work or landed changes in other repositories on ${collaboration.size} observed days.`));
+  }
+  if (activity.activeWeeks >= 8) {
+    archetypes.push(describe("The Steady Builder", `We observed contributions in ${activity.activeWeeks} different weeks.`));
+  }
+  const [main, ...additional] = archetypes.slice(0, 3);
   const tier = ACHIEVEMENT_TIERS.find(([, threshold]) => activity.activeWeeks >= threshold);
   const rhythm = activity.rhythm;
   const bonus = rhythm?.commitDays >= 12 && rhythm.nightDays * 5 >= rhythm.commitDays * 3
@@ -76,6 +97,7 @@ export function describeArchetype(snapshot, activity) {
     : null;
   return {
     ...(main && { main }),
+    ...(additional.length && { additional }),
     ...(bonus && { bonus }),
     ...(tier && { tier: describe(`${tier[0]} Consistency`, `Earned by contributing in at least ${tier[1]} weeks. We observed ${activity.activeWeeks}.`) }),
   };

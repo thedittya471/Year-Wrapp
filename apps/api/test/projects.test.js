@@ -6,8 +6,8 @@ const LIMITS = { maxRequests: 10, maxPages: 2, deadlineMs: 1000, requestTimeoutM
 const WINDOW = { start: "2026-01-01T00:00:00.000Z", end: "2026-11-28T00:00:00.000Z", empty: false };
 const profile = { id: "U_me", login: "me", createdAt: "2020-01-01T00:00:00Z", url: "https://github.com/me" };
 const repo = (id, extra = {}) => ({ id, ownerId: "U_me", fullName: `me/${id}`, url: `https://github.com/me/${id}`, visibility: "public", fork: false, defaultBranch: "main", license: null, createdAt: "2026-03-01T00:00:00Z", ...extra });
-const commit = (sha, date, { author = { node_id: "U_me" }, committerDate } = {}) => ({
-  sha, author, commit: { message: `msg ${sha}\n\nbody`, author: { date }, committer: { date: committerDate ?? date } } });
+const commit = (sha, date, { author = { node_id: "U_me" }, committerDate, message = `msg ${sha}\n\nbody` } = {}) => ({
+  sha, author, commit: { message, author: { date }, committer: { date: committerDate ?? date } } });
 const json = (b, init) => new Response(JSON.stringify(b), init);
 
 function run(input, serve) {
@@ -63,6 +63,19 @@ describe("collectProjects", () => {
     expect(out.artifacts[0]).toMatchObject({ id: "p:a", kind: "commit", title: "msg a", url: "https://github.com/me/p/commit/a" });
     expect(calls[0].pathname).toBe("/repos/me/p/commits");
     expect(Object.fromEntries(calls[0].searchParams)).toMatchObject({ author: "me", sha: "main", since: WINDOW.start, until: WINDOW.end });
+  });
+
+  it("retains a flag for explicit AI co-author trailers without retaining addresses or message bodies", async () => {
+    const at = "2026-05-01T10:00:00Z";
+    const items = [
+      commit("a", at, { message: "Implement feature\n\nCo-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>" }),
+      commit("b", at, { message: "Fix test\n\nCo-authored-by: Copilot copilot@github.com" }),
+      commit("c", at, { message: "Discuss Copilot\n\nCo-authored-by: Claude Smith <human@example.com>" }),
+      commit("d", at, { message: "Discuss AI\n\nCo-authored-by: Copilot copilot@github.com\n\nThis was an example." }),
+    ];
+    const out = await run({ repos: [repo("p")], candidates: { commits: ["p"] } }, () => json(items)).result;
+    expect(out.artifacts.filter(({ aiCoauthor }) => aiCoauthor).map(({ id }) => id)).toEqual(["p:a", "p:b"]);
+    expect(JSON.stringify(out.artifacts)).not.toMatch(/@(anthropic\.com|github\.com|example\.com)/);
   });
 
   it("a flashback origin is kept separately and never counted in-year", async () => {

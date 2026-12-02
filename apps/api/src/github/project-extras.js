@@ -1,30 +1,41 @@
 import { GithubError } from "./client.js";
 
 export async function collectProjectExtras(session, snapshot) {
+  const start = Date.parse(snapshot.window.start);
+  const end = Date.parse(snapshot.window.end);
+  const owned = snapshot.repos.filter((repo) => repo.ownerId === snapshot.profile.id && !repo.fork && Date.parse(repo.createdAt) < end);
   const commits = snapshot.activities.filter(({ kind }) => kind === "commit_authored");
-  const repo = snapshot.repos.find((item) => item.ownerId === snapshot.profile.id && !item.fork &&
-    snapshot.activities.some(({ repoId }) => repoId === item.id));
-  if (!repo) return;
+  const repo = owned.find((item) => snapshot.activities.some(({ repoId }) => repoId === item.id));
+  const pathOf = (repo) => `/repos/${repo.fullName.split("/").map(encodeURIComponent).join("/")}`;
+  const ownCommits = repo ? commits.filter(({ repoId }) => repoId === repo.id) : [];
+  const readme = ownCommits.length >= 2
+    ? await session.rest(`${pathOf(repo)}/readme`, { ref: ownCommits.at(-1).artifactId.split(":").at(-1) }).catch((error) => {
+      if (!(error instanceof GithubError)) throw error;
+      return null;
+    }) : null;
 
-  const path = `/repos/${repo.fullName.split("/").map(encodeURIComponent).join("/")}`;
-  // shortcut: one active owned repo and one release page, expand only if fixture coverage shows a need.
-  const optional = (suffix, params) => session.rest(path + suffix, params).catch((error) => {
-    if (!(error instanceof GithubError)) throw error;
-    return null;
-  });
-  const ownCommits = commits.filter(({ repoId }) => repoId === repo.id);
-  const [releases, readme] = await Promise.all([
-    optional("/releases", { per_page: 20 }),
-    ownCommits.length >= 2 ? optional("/readme", { ref: ownCommits.at(-1).artifactId.split(":").at(-1) }) : null,
-  ]);
-  const release = (Array.isArray(releases) ? releases : [])
-    .filter((item) => !item.draft && item.author?.node_id === snapshot.profile.id && item.published_at &&
-      item.published_at >= snapshot.window.start && item.published_at < snapshot.window.end && item.node_id && item.tag_name &&
-      item.html_url?.startsWith(`${repo.url}/releases/`))
-    .sort((a, b) => a.published_at.localeCompare(b.published_at))[0];
-  if (release) {
-    snapshot.artifacts.push({ id: release.node_id, repoId: repo.id, kind: "release", title: release.tag_name, url: release.html_url });
-    snapshot.activities.push({ artifactId: release.node_id, repoId: repo.id, kind: "release_published", occurredAt: new Date(release.published_at).toISOString() });
+  const seenReleases = new Set();
+  for (const project of owned) {
+    let page;
+    try {
+      page = await session.restPaged(`${pathOf(project)}/releases`, { per_page: 100 }, {
+        pick: (body) => Array.isArray(body) ? body : [],
+      });
+    } catch (error) {
+      if (!(error instanceof GithubError)) throw error;
+      if (["budget", "auth", "rate_limited"].includes(error.kind)) break;
+      continue;
+    }
+    for (const release of page.items) {
+      const { node_id: id, author, draft, published_at: date, tag_name: title, html_url: url } = release;
+      const published = Date.parse(date);
+      if (!id || !title || seenReleases.has(id) || draft || author?.node_id !== snapshot.profile.id ||
+          !Number.isFinite(published) || published < start || published >= end || !url?.startsWith(`${project.url}/releases/`)) continue;
+      seenReleases.add(id);
+      snapshot.artifacts.push({ id, repoId: project.id, kind: "release", title, url });
+      snapshot.activities.push({ artifactId: id, repoId: project.id, kind: "release_published", occurredAt: new Date(published).toISOString() });
+    }
+    if (["deadline", "request_cap", "auth", "rate_limited"].includes(page.reason)) break;
   }
   if (readme?.encoding === "base64" && typeof readme.content === "string" && readme.content.length <= 16_384 &&
       readme.html_url?.startsWith(`${repo.url}/blob/`)) {
