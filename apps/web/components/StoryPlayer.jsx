@@ -310,15 +310,17 @@ export default function StoryPlayer({ wrap, header, demo, connected = false, sha
 
       {index < last && (
         <div className={styles.scrollCue}>
-          <motion.button
+          <button
             type="button"
             className={styles.scrollArrow}
             aria-label={OCTOBER_CONTROLS[slides[index].octoberRun?.kind]?.[beat] ?? "Continue"}
-            onClick={() => move(1)}
-            animate={reduced ? undefined : { y: [0, 4, 0] }}
-            transition={reduced ? undefined : { duration: 2.2, repeat: Infinity, ease: "easeInOut" }}>
-            <ArrowDown aria-hidden="true" />
-          </motion.button>
+            onClick={() => move(1)}>
+            <motion.span aria-hidden="true"
+              animate={reduced ? undefined : { y: [0, 4, 0] }}
+              transition={reduced ? undefined : { duration: 2.2, repeat: Infinity, ease: "easeInOut" }}>
+              <ArrowDown />
+            </motion.span>
+          </button>
           <AnimatePresence>
             {idle && (
               <motion.span

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CircleCheck, Download, GitCommitHorizontal, GitFork, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { createLookup } from "../lib/wrap-api.js";
@@ -492,10 +492,30 @@ function Loading({ username, connected, completing = false, onCancel }) {
 }
 
 function Result({ wrap, shareWrap, connected, onYear }) {
+  const result = useRef(null);
   const heading = useRef(null);
-  useEffect(() => { heading.current?.focus(); }, []);
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const style = result.current.style;
+    if (!viewport) return;
+
+    function syncViewport() {
+      // Keep the story dimensions steady during pinch zoom.
+      if (viewport.scale !== 1 || viewport.height <= 0) return;
+      style.setProperty("--story-viewport-height", `${viewport.height}px`);
+      style.setProperty("--story-viewport-top", `${viewport.offsetTop}px`);
+    }
+    syncViewport();
+    viewport.addEventListener("resize", syncViewport);
+    viewport.addEventListener("scroll", syncViewport);
+    return () => {
+      viewport.removeEventListener("resize", syncViewport);
+      viewport.removeEventListener("scroll", syncViewport);
+    };
+  }, []);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   return (
-    <section aria-labelledby="result-heading" className="result">
+    <section ref={result} aria-labelledby="result-heading" className="result">
       <StoryPlayer key={`${wrap.username}-${wrap.year}`} wrap={wrap} shareWrap={shareWrap} connected={connected} demo={DEMO} header={
         <header className="result-bar">
           <div>

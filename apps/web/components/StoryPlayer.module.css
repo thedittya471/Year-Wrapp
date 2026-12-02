@@ -439,6 +439,7 @@
 }
 .scrollArrow:active { transform: translateY(1px); }
 .scrollArrow:focus-visible { outline: 2px solid var(--pop); outline-offset: 3px; }
+.scrollArrow > span { display: grid; }
 .scrollArrow svg { width: 1.05rem; height: 1.05rem; }
 .scrollHint {
   padding: .22rem .65rem;

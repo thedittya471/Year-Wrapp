@@ -189,7 +189,7 @@ test("reduced motion removes the scene animation", async ({ page }) => {
   await expect(page.locator(".expedition-terrain canvas")).toHaveCount(0);
 });
 
-test("username entry, animated loading, and the slideshow occupy separate viewport views", async ({ page }) => {
+test("username entry, animated loading, and the slideshow occupy separate viewport views", async ({ page, isMobile }) => {
   let release;
   const pending = new Promise((resolve) => { release = resolve; });
   await page.route("**/api/wrap*", async (route) => {
@@ -212,7 +212,8 @@ test("username entry, animated loading, and the slideshow occupy separate viewpo
   const stage = await page.locator('section[aria-label="Your year in scenes"] > div[aria-live]').boundingBox();
   const progress = await page.getByRole("navigation", { name: "Jump to a scene" }).boundingBox();
   const next = await page.getByRole("button", { name: "Continue", exact: true }).boundingBox();
-  expect(progress.x).toBeGreaterThanOrEqual(stage.x + stage.width / 2);
+  if (isMobile) expect(progress.y + progress.height).toBeLessThanOrEqual(stage.y + 1);
+  else expect(progress.x).toBeGreaterThanOrEqual(stage.x + stage.width / 2);
   expect(next.y).toBeGreaterThan(stage.y);
   expect(next.height).toBeGreaterThanOrEqual(44);
   expect(next.y + next.height).toBeLessThanOrEqual(page.viewportSize().height);
@@ -335,10 +336,40 @@ test("mobile swipe turns slides in both directions", async ({ page, isMobile }) 
   await expect(page.getByRole("heading", { name: "Silver Consistency" })).toBeVisible();
 });
 
+test("story follows the visible mobile viewport as browser controls move", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "requires the mobile viewport profile");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    const viewport = window.visualViewport;
+    Object.defineProperties(viewport, {
+      height: { value: 520, configurable: true },
+      offsetTop: { value: 25, configurable: true },
+    });
+  });
+  await fulfill(page, fixture("builder"));
+  await page.goto("/");
+  await submit(page, "meera-builds");
+  const story = page.locator(".result");
+  const bounds = () => story.evaluate((element) => {
+    const { top, height } = element.getBoundingClientRect();
+    return [top, height];
+  });
+  await expect.poll(bounds).toEqual([25, 520]);
+
+  await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    Object.defineProperty(viewport, "height", { value: 700 });
+    Object.defineProperty(viewport, "offsetTop", { value: 0 });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(bounds).toEqual([0, 700]);
+  await expect(page.getByRole("navigation", { name: "Jump to a scene" })).toBeInViewport();
+});
+
 test("short mobile screens can scroll to the share download", async ({ page, isMobile }) => {
   test.skip(!isMobile, "requires the mobile touch profile");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setViewportSize({ width: 320, height: 305 });
+  await page.setViewportSize({ width: 320, height: 340 });
   await fulfill(page, fixture("builder"));
   await page.goto("/");
   await submit(page, "meera-builds");
@@ -349,7 +380,7 @@ test("short mobile screens can scroll to the share download", async ({ page, isM
   await expect(download).toBeAttached();
   const devtools = await page.context().newCDPSession(page);
   const x = 160;
-  for (const [index, y] of [275, 235, 195, 155, 125].entries()) {
+  for (const [index, y] of [300, 255, 210, 165, 120].entries()) {
     await devtools.send("Input.dispatchTouchEvent", { type: index ? "touchMove" : "touchStart", touchPoints: [{ x, y }] });
   }
   await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

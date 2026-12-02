@@ -24,7 +24,20 @@ button.link { color: #234c36; background: none; border: 0; padding: 0; text-deco
 :focus-visible { outline: 3px solid #4e7a57; outline-offset: 3px; }
 .note { font-size: .87rem; }
 .error { color: #832c22; }
-.result { height: 100dvh; font-family: var(--font-body, var(--sans)); }
+html:has(.result), body:has(.result) {
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--color-paper);
+}
+body:has(.result), main:has(> .result) { min-height: 0; }
+.result {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--story-viewport-top, 0px);
+  height: 100vh;
+  height: var(--story-viewport-height, 100dvh);
+  font-family: var(--font-body, var(--sans));
+}
 .result-bar { display: flex; align-items: center; justify-content: space-between; gap: .7rem; padding: max(.75rem, env(safe-area-inset-top)) var(--gutter) .55rem; }
 .result-bar > :first-child { min-width: 0; }
 .result h2 { font-family: var(--font-display, var(--sans)); font-size: clamp(.95rem, 2.3vw, 1.3rem); font-weight: 700; margin: 0; letter-spacing: -.03em; overflow-wrap: anywhere; }
