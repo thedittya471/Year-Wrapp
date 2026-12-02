@@ -1,0 +1,43 @@
+/* Hallmark · theme: Spotify Dark Pulse · genre: atmospheric · hero: original branch traces · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: restraint, removed the separate badge over the artwork */
+
+.art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 73%;
+  height: 100%;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, var(--launch-ink) 23%);
+}
+
+.dark { stop-color: var(--launch-foil-dark); }
+.aqua { stop-color: var(--launch-foil-aqua); }
+.light { stop-color: var(--launch-foil-light); }
+.coral { stop-color: var(--launch-foil-coral); }
+.rose { stop-color: var(--launch-foil-rose); }
+.ice { stop-color: var(--launch-foil-ice); }
+.node { fill: var(--launch-surface); }
+
+.traces {
+  transform-origin: 72% 52%;
+  animation: unfold 1.25s cubic-bezier(.2, .75, .2, 1) both;
+}
+
+@keyframes unfold {
+  from { opacity: .55; transform: translate(2%, 3%) rotate(-8deg) scale(1.08); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 36rem) {
+  .art {
+    inset-block-end: auto;
+    width: 100%;
+    height: 72%;
+    mask-image: linear-gradient(157deg, var(--launch-ink) 25%, transparent 78%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .traces { animation: none; }
+}

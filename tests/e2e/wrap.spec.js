@@ -8,12 +8,12 @@ const handle = (info, prefix) => `${prefix}-${info.project.name}`;
 
 function watch(page) {
   const w = { wraps: 0 };
-  page.on("request", (r) => { if (r.url().includes("/api/wrap")) w.wraps++; });
+  page.on("request", (r) => { if (/\/api\/(me\/)?wrap(?:\?|$)/.test(r.url())) w.wraps++; });
   return w;
 }
 const submit = async (page, name) => {
   await page.getByLabel("GitHub username").fill(name);
-  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByRole("button", { name: "Show Wrap" }).click();
 };
 const scene = (page) => page.getByRole("progressbar", { name: "Story progress" });
 const go = (page, number) => page.getByRole("button", { name: `Go to scene ${number}`, exact: true }).click();
@@ -23,7 +23,7 @@ const fulfill = (page, body, status = 200) => page.route("**/api/wrap*", (r) => 
 test("real two-origin public journey: story, receipts, and replay", async ({ page, request }, info) => {
   const w = watch(page);
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "Connect GitHub" })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Connect GitHub" })).toHaveCount(0);
   expect((await request.get(`${API}/api/github/session`)).status()).toBe(404);
   await submit(page, handle(info, "meera"));
   await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of [0-9]+/);
@@ -91,7 +91,7 @@ test("missing account: field error beside the preserved input, no story", async 
   await expect(page.getByLabel("GitHub username")).toHaveValue(name);
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await page.getByLabel("GitHub username").fill("");
-  await expect(page.getByRole("button", { name: "Start" })).toBeDisabled(); // empty handle cannot be submitted
+  await expect(page.getByRole("button", { name: "Show Wrap" })).toBeDisabled(); // empty handle cannot be submitted
 });
 
 test("partial coverage shows a notice and the verified story", async ({ page }, info) => {
@@ -435,14 +435,27 @@ test("connected recap waits for collection and can share combined counts", async
     firstCommit: { date: "2026-03-02", repo: "meera-builds/secret-project", title: "Private commit message",
       url: "https://github.com/meera-builds/secret-project/commit/one" },
   } };
-  await page.route("**/api/github/session", (route) => route.fulfill({ headers, json: { username: wrap.username } }));
   let finishCollection;
   const collected = new Promise((resolve) => { finishCollection = resolve; });
   await page.route("**/api/me/wrap*", async (route) => {
     await collected;
     await route.fulfill({ headers, json: { wrap, shareWrap } });
   });
-  await page.goto("/?github=connected");
+  const requests = watch(page);
+  let authorized = false;
+  await page.route("**/api/github/session", (route) => route.fulfill({ headers, json: { username: authorized ? wrap.username : null } }));
+  await page.route("**/api/github/connect", (route) => {
+    authorized = true;
+    return route.fulfill({ status: 302, headers: { location: `${baseURL}/?github=connected` } });
+  });
+  await page.goto("/");
+  await page.getByRole("radio", { name: "Connect GitHub" }).check();
+  await expect(page.getByRole("button", { name: "Show Wrap" })).toBeDisabled();
+  await page.getByRole("link", { name: "Authorize on GitHub" }).click();
+  await expect(page.getByText(`@${wrap.username}`)).toBeVisible();
+  await expect(scene(page)).toHaveCount(0);
+  expect(requests.wraps).toBe(0);
+  await page.getByRole("button", { name: "Show Wrap" }).click();
   try {
     await expect(page.getByRole("heading", { name: "Collecting your GitHub activity." })).toBeVisible();
     await expect(scene(page)).toHaveCount(0);
@@ -466,6 +479,7 @@ test("connected recap waits for collection and can share combined counts", async
 
   await page.getByRole("button", { name: "New wrap" }).click();
   const connectedRequest = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/me/wrap");
+  await page.getByRole("radio", { name: "Use a username" }).check();
   await submit(page, `@${wrap.username.toUpperCase()}`);
   expect(new URL((await connectedRequest).url()).searchParams.has("username")).toBe(false);
   await expect(scene(page)).toBeVisible();

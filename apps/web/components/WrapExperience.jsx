@@ -1,12 +1,108 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, GitFork, RotateCcw, ScanLine } from "lucide-react";
+import { CircleCheck, Download, GitCommitHorizontal, GitFork, RotateCcw, ScanLine, ShieldCheck } from "lucide-react";
 import { createLookup } from "../lib/wrap-api.js";
 import StoryPlayer from "./StoryPlayer.jsx";
+import ThermalWave from "./ThermalWave.jsx";
+import WrappedCardPack from "./WrappedCardPack.jsx";
 
 const BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
 const DEMO = process.env.NEXT_PUBLIC_WRAP_DEMO === "1";
+
+const SAMPLE_CARDS = [
+  {
+    id: "repeat-builder",
+    tab: "Card 1: Builder",
+    monogram: "M",
+    handle: "@meera-builds",
+    title: "The Repeat Builder",
+    metricLabel: "Top project",
+    metricValue: "campus-map",
+    secondLabel: "Peak month",
+    secondValue: "October",
+    badge: "Sample",
+    role: "1st top chapter",
+    code: "01",
+  },
+  {
+    id: "made-credits",
+    tab: "Card 2: Credits",
+    monogram: "#42",
+    handle: "@meera-builds",
+    title: "Made the Credits",
+    metricLabel: "Merged pull request",
+    metricValue: "docs-project",
+    secondLabel: "Landed on",
+    secondValue: "Oct 11, 2026",
+    badge: "Verified",
+    role: "2nd top chapter",
+    code: "02",
+  },
+  {
+    id: "toolkit",
+    tab: "Card 3: Toolkit",
+    monogram: "TS",
+    handle: "@one-commit",
+    title: "Your Toolkit",
+    metricLabel: "Rank 1 language",
+    metricValue: "TypeScript",
+    secondLabel: "Edition",
+    secondValue: "2026 Wrap",
+    badge: "Sample",
+    role: "3rd top chapter",
+    code: "03",
+  },
+];
+
+const WRAPPED_QUESTIONS = [
+  {
+    id: "q-project",
+    label: "Top project",
+    question: "Which repository held your focus?",
+    answer: "Your top projects, active days, and first observed commit in one place.",
+    tone: "periwinkle",
+  },
+  {
+    id: "q-pr",
+    label: "Outside PR",
+    question: "Which pull request landed outside your repo?",
+    answer: "Every merged contribution and collaborator crossing links straight to its GitHub receipt.",
+    tone: "lime",
+  },
+  {
+    id: "q-month",
+    label: "Peak month",
+    question: "Which month changed the plot?",
+    answer: "Follow your busiest stretch, language toolkit, and the steady streak behind it.",
+    tone: "coral",
+  },
+];
+
+const CHAPTER_LIST = [
+  { name: "Departure", detail: "Opens on your first observed commit or repository launch of the year." },
+  { name: "Project map", detail: "Ranks the public repositories you returned to most across active days." },
+  { name: "Your toolkit", detail: "Highlights the languages and merged pull requests behind your streak." },
+  { name: "Your recap", detail: "Packages your archetype card into an instant 1080 × 1920 PNG poster." },
+];
+
+const HOW_IT_WORKS = [
+  {
+    icon: "commit",
+    title: "Public activity, verified",
+    body: "Reads public commits, new repositories, and merged pull requests with direct GitHub receipt links.",
+  },
+  {
+    icon: "download",
+    title: "One fetch, local export",
+    body: "Switching editions, replaying scenes, and exporting your PNG card never trigger extra API calls.",
+  },
+  {
+    icon: "shield",
+    title: "Optional private scope",
+    body: "Connect GitHub when you want authorized private repositories included alongside public work.",
+  },
+];
 
 const retryTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
@@ -35,9 +131,12 @@ function recallEmptyWorkshop(state) {
 export default function WrapExperience() {
   const [connection, setConnection] = useState(null);
   const [connectionNotice, setConnectionNotice] = useState("");
+  const [mode, setMode] = useState(null);
   const [input, setInput] = useState("");
   const [state, setState] = useState({ status: "idle" });
+  const [questionIndex, setQuestionIndex] = useState(0);
   const field = useRef(null);
+  const showWrap = useRef(null);
   const restoreFocus = useRef(false);
   const lookup = useMemo(() => createLookup({ baseUrl: BASE_URL, onState: (next) => {
     if (next.connected && next.error?.code === "GITHUB_CONNECT_REQUIRED") {
@@ -58,19 +157,21 @@ export default function WrapExperience() {
       if (!outcome) return;
       url.searchParams.delete("github");
       window.history.replaceState(window.history.state, "", url);
-      if (outcome === "connected" && session.username) lookup.submit(session.username, undefined, true);
-      else setConnectionNotice(outcome === "permissions"
-        ? "Authorize repository and organization access on GitHub to include private activity."
-        : "GitHub couldn’t complete the connection. Please try again.");
+      setMode("github");
+      if (outcome !== "connected" || !session.username) {
+        setConnectionNotice(outcome === "permissions"
+          ? "Authorize repository and organization access on GitHub to include private activity."
+          : "GitHub couldn’t complete the connection. Please try again.");
+      }
     }).catch(() => {
       if (outcome && !controller.signal.aborted) setConnectionNotice("We couldn’t reach the server to finish connecting GitHub.");
     });
     return () => controller.abort();
-  }, [lookup]);
+  }, []);
   useEffect(() => () => lookup.cancel(), [lookup]);
   useEffect(() => {
-    if (field.current && (restoreFocus.current || state.status === "error")) {
-      field.current.focus();
+    if (restoreFocus.current || state.status === "error") {
+      (field.current ?? showWrap.current)?.focus();
       restoreFocus.current = false;
     }
   }, [state.status]);
@@ -88,6 +189,13 @@ export default function WrapExperience() {
     else setConnectionNotice("Couldn’t sign out of GitHub. Open your wrap and try again.");
   }
 
+  function focusLookup(event) {
+    if (!useGitHub && field.current) {
+      event.preventDefault();
+      field.current.focus();
+    }
+  }
+
   if (state.status === "loading") {
     return <Loading username={state.username} connected={state.connected} onCancel={goBack} />;
   }
@@ -99,51 +207,192 @@ export default function WrapExperience() {
   }
 
   const error = state.status === "error" ? state.error : null;
+  const useGitHub = mode === "github" || (mode === null && Boolean(connection?.username));
   const fieldError = error?.field === "username" ? error : null;
   const errorMessage = error?.kind === "offline"
     ? "You seem to be offline, or the server is unreachable. Check your connection and try again."
     : error?.message;
+  const activeQuestion = WRAPPED_QUESTIONS[questionIndex];
 
   return (
-    <section className="launch">
-      <header className="masthead"><GitFork aria-hidden="true" /> GitHub Wrap</header>
-      <div className="launch-art" aria-hidden="true" />
-      <div className="launch-copy">
-        <h1>Every year<br />leaves a trail.</h1>
-        <p>Follow your GitHub year through the projects, people, and changes that shaped it.</p>
-        <form onSubmit={(event) => {
-          event.preventDefault();
-          const username = input.trim();
-          if (!username) return;
-          const connected = connection?.username?.toLowerCase() === username.replace(/^@/, "").toLowerCase();
-          lookup.submit(username, undefined, connected);
-        }} noValidate>
-          <label htmlFor="username">GitHub username</label>
-          <div className="row">
-            <input ref={field} id="username" name="username" autoComplete="off" autoCapitalize="none" spellCheck="false" placeholder="octocat" value={input}
-              onChange={(event) => setInput(event.target.value)} aria-invalid={Boolean(fieldError)} aria-describedby={fieldError ? "username-error" : "scope-note"} />
-            <button type="submit" disabled={!input.trim()}>Start <ArrowUpRight aria-hidden="true" /></button>
+    <section className="launch" aria-labelledby="launch-heading">
+      <ThermalWave className="launch-wave" />
+      <div className="launch-grain" aria-hidden="true" />
+
+      <div className="launch-container">
+        <header className="launch-nav">
+          <span className="launch-wordmark">
+            <GitFork aria-hidden="true" />
+            <span>GitHub Wrap</span>
+          </span>
+          <span className="launch-nav-tag">2026 Edition</span>
+        </header>
+
+        <section className="launch-hero" id="wrap-lookup">
+          <div className="launch-hero-copy">
+            <h1 id="launch-heading">2026 GitHub Wrap.</h1>
+            <p className="launch-intro">Your commits, pull requests, and top projects turned into one shareable story.</p>
+            <form onSubmit={(event) => {
+              event.preventDefault();
+              if (useGitHub) {
+                if (connection?.username) lookup.submit(connection.username, undefined, true);
+                return;
+              }
+              const username = input.trim();
+              if (!username) return;
+              const connected = connection?.username?.toLowerCase() === username.replace(/^@/, "").toLowerCase();
+              lookup.submit(username, undefined, connected);
+            }} noValidate>
+              {connection && <fieldset className="launch-modes">
+                <legend>Choose how to start</legend>
+                <label><input type="radio" name="wrap-mode" checked={!useGitHub} onChange={() => setMode("username")} /><span>Use a username</span></label>
+                <label><input type="radio" name="wrap-mode" checked={useGitHub} onChange={() => setMode("github")} /><span>Connect GitHub</span></label>
+              </fieldset>}
+              <div className="launch-entry">
+                {useGitHub ? (
+                  connection?.username ? <p className="launch-account"><CircleCheck aria-hidden="true" /><strong>@{connection.username}</strong></p>
+                    : <a className="launch-connect" href={`${BASE_URL}/api/github/connect`}>Authorize on GitHub</a>
+                ) : <>
+                  <label htmlFor="username">GitHub username</label>
+                  <input ref={field} id="username" name="username" autoComplete="off" autoCapitalize="none" spellCheck="false" placeholder="octocat" value={input}
+                    onChange={(event) => setInput(event.target.value)} aria-invalid={Boolean(fieldError)} aria-describedby={fieldError ? "username-error" : "scope-note"} />
+                </>}
+              </div>
+              <button ref={showWrap} type="submit" disabled={useGitHub ? !connection?.username : !input.trim()}>Show Wrap</button>
+              {!useGitHub && fieldError && <p id="username-error" role="alert" className="error">{fieldError.message}</p>}
+              <p id="scope-note" className="note">{useGitHub ? "Includes public and authorized private activity." : DEMO ? "Demo mode · Try meera-builds." : "Look up public GitHub activity."}</p>
+            </form>
+            {connectionNotice && <p className="error" role="alert">{connectionNotice}</p>}
+            {error && !fieldError && (
+              <div role="alert" className="error">
+                <p>{errorMessage}</p>
+                {error.retryAt && <p>You can try again after {retryTime(error.retryAt)}.</p>}
+                {error.code !== "GITHUB_CONNECT_REQUIRED" &&
+                  <button type="button" className="link" onClick={() => lookup.submit(state.username, error.field === "year" ? undefined : state.year, state.connected)}>
+                    {error.field === "year" ? "Use the latest edition" : "Try again"}
+                  </button>}
+              </div>
+            )}
           </div>
-          {fieldError && <p id="username-error" role="alert" className="error">{fieldError.message}</p>}
-          <p id="scope-note" className="note">{DEMO ? "Demo mode · Try a sample username like meera-builds." : "Uses public GitHub activity."}</p>
-        </form>
-        {connection && <div className="launch-connected">
-          {connection.username
-            ? <button type="button" onClick={() => lookup.submit(connection.username, undefined, true)}>Open your GitHub wrap <ArrowUpRight aria-hidden="true" /></button>
-            : <a href={`${BASE_URL}/api/github/connect`}>Connect GitHub for private activity <ArrowUpRight aria-hidden="true" /></a>}
-        </div>}
-        {connectionNotice && <p className="error" role="alert">{connectionNotice}</p>}
-        {error && !fieldError && (
-          <div role="alert" className="error">
-            <p>{errorMessage}</p>
-            {error.retryAt && <p>You can try again after {retryTime(error.retryAt)}.</p>}
-            {error.code !== "GITHUB_CONNECT_REQUIRED" &&
-              <button type="button" className="link" onClick={() => lookup.submit(state.username, error.field === "year" ? undefined : state.year, state.connected)}>
-                {error.field === "year" ? "Use the latest edition" : "Try again"}
-              </button>}
+
+          <div className="launch-stage">
+            <WrappedCardPack cards={SAMPLE_CARDS} />
           </div>
-        )}
+        </section>
       </div>
+
+      <section className="launch-band" id="inside-wrap" aria-labelledby="inside-heading">
+        <div className="launch-container carousel-shell">
+          <div className="carousel-head">
+            <h2 id="inside-heading">Inside your 2026 Wrap.</h2>
+            <div className="carousel-tabs" role="tablist" aria-label="Wrap questions">
+              {WRAPPED_QUESTIONS.map((item, index) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  className="carousel-tab"
+                  aria-selected={questionIndex === index}
+                  onClick={() => setQuestionIndex(index)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="carousel-controls">
+            <p className="carousel-question" data-tone={activeQuestion.tone}>{activeQuestion.question}</p>
+            <p className="launch-lead">{activeQuestion.answer}</p>
+            <div className="carousel-pager">
+              <button
+                type="button"
+                className="carousel-step"
+                onClick={() => setQuestionIndex((index) => (index + WRAPPED_QUESTIONS.length - 1) % WRAPPED_QUESTIONS.length)}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="carousel-step"
+                onClick={() => setQuestionIndex((index) => (index + 1) % WRAPPED_QUESTIONS.length)}
+              >
+                Next
+              </button>
+              <span className="carousel-count">{questionIndex + 1} / {WRAPPED_QUESTIONS.length}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="launch-section" id="story-chapters" aria-labelledby="chapters-heading">
+        <div className="launch-container section-split">
+          <div className="section-head">
+            <h2 id="chapters-heading">Four chapters, built from receipts.</h2>
+            <p className="launch-lead">Every scene opens on real public activity and ends with a 1080 × 1920 PNG poster.</p>
+          </div>
+          <ol className="chapter-list">
+            {CHAPTER_LIST.map((chapter) => (
+              <li key={chapter.name} className="chapter-row">
+                <div>
+                  <h3>{chapter.name}</h3>
+                  <p>{chapter.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="launch-section launch-section-wide" id="how-it-works" aria-labelledby="works-heading">
+        <div className="launch-container">
+          <div className="section-head">
+            <h2 id="works-heading">GitHub activity, turned into receipts.</h2>
+            <p className="launch-lead">One lookup loads your commits and pull requests once, then every replay and export runs locally.</p>
+          </div>
+          <ul className="works-list">
+            {HOW_IT_WORKS.map((item) => (
+              <li key={item.title} className="works-row">
+                <div className="works-title">
+                  {item.icon === "commit" && <GitCommitHorizontal aria-hidden="true" />}
+                  {item.icon === "download" && <Download aria-hidden="true" />}
+                  {item.icon === "shield" && <ShieldCheck aria-hidden="true" />}
+                  <h3>{item.title}</h3>
+                </div>
+                <p>{item.body}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="launch-close" aria-labelledby="close-heading">
+        <div className="launch-container close-row">
+          <div>
+            <h2 id="close-heading">Your year in code is ready.</h2>
+            <p className="launch-lead">Enter a GitHub username at the top to open your 2026 edition.</p>
+          </div>
+          <a className="band-cta" href="#wrap-lookup" onClick={focusLookup}>Enter username</a>
+        </div>
+      </section>
+
+      <footer className="launch-footer">
+        <div className="launch-container footer-inner">
+          <div className="footer-brand">
+            <span className="launch-wordmark">
+              <GitFork aria-hidden="true" />
+              <span>GitHub Wrap</span>
+            </span>
+            <span className="footer-tag">#GitHubWrap2026</span>
+          </div>
+          <nav className="footer-links" aria-label="Page sections">
+            <a href="#wrap-lookup" onClick={focusLookup}>Lookup</a>
+            <a href="#inside-wrap">Inside Wrap</a>
+            <a href="#story-chapters">Chapters</a>
+            <a href="#how-it-works">How it works</a>
+          </nav>
+          <span className="footer-meta">Public GitHub activity story · 2026 edition</span>
+        </div>
+      </footer>
     </section>
   );
 }

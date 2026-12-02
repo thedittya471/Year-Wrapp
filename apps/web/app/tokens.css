@@ -1,0 +1,107 @@
+:root {
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5625rem;
+  --text-2xl: 1.953rem;
+  --text-3xl: 2.441rem;
+  --text-display-s: clamp(2.125rem, 3.6vw + 0.5rem, 3.5rem);
+  --text-display: clamp(2.5rem, 4.3vw + 0.75rem, 4.75rem);
+  --text-section: clamp(1.875rem, 2.5vw + 1rem, 3.25rem);
+  --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.625rem);
+  --text-lead: clamp(1.0625rem, 0.35vw + 0.95rem, 1.3125rem);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  --container: 1440px;
+  --gutter: 64px;
+  --gap-columns: 32px;
+  --section-gap-s: 120px;
+  --section-gap: 144px;
+  --section-gap-l: 176px;
+
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+
+  --color-paper: #1b1b1b;
+  --color-paper-2: #1f1f1f;
+  --color-paper-3: #2a2a2a;
+  --color-paper-deep: #121212;
+  --color-ink: #ffffff;
+  --color-ink-2: #b3b3b3;
+  --color-muted: #949494;
+  --color-disabled-ink: #d4d4d4;
+  --color-rule: #374151;
+  --color-border-soft: #2e2e2e;
+
+  --color-button-ink: #000000;
+  --color-button-hover: #f2f2f2;
+  --color-secondary-hover: #262626;
+  --color-accent: #1ed760;
+  --color-accent-ink: #000000;
+  --color-focus: #ffffff;
+
+  --color-wrapped-periwinkle: #a1a2f7;
+  --color-wrapped-violet: #6d67e4;
+  --color-wrapped-lime: #d9f875;
+  --color-wrapped-coral: #ff785c;
+  --color-wrapped-rose: #ffb3b7;
+  --color-wrapped-promo: #8e4fd8;
+  --color-foil-gold: #f5ce6b;
+  --color-foil-ice: #b6d0f2;
+  --color-foil-olive: #6f9438;
+  --color-foil-mint: #b2de76;
+  --color-card-obsidian: #111113;
+  --color-card-disc: #f3f1ea;
+  --color-card-ring: #c8cdd4;
+  --color-error: #ff98a1;
+
+  --font-display: "Unbounded", "SpotifyMixUITitleVariable", "SpotifyMixUITitle", system-ui, sans-serif;
+  --font-body: "Hanken Grotesk", "SpotifyMixUI", system-ui, sans-serif;
+  --font-outlier: var(--font-display);
+  --tracking-display: -0.03em;
+
+  --radius-sm: 8px;
+  --radius-card: 16px;
+  --radius-pill: 9999px;
+  --texture-opacity: 0.08;
+}
+
+@media (max-width: 60rem) {
+  :root {
+    --gutter: 24px;
+    --section-gap-s: 80px;
+    --section-gap: 96px;
+    --section-gap-l: 120px;
+  }
+}
+
+@media (max-width: 40rem) {
+  :root {
+    --gutter: 16px;
+    --gap-columns: 16px;
+    --section-gap-s: 56px;
+    --section-gap: 72px;
+    --section-gap-l: 96px;
+  }
+}
