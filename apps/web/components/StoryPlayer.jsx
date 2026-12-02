@@ -7,6 +7,7 @@ import { storySlides } from "../lib/story-slides.js";
 import { cardPalettes, styleStory } from "../lib/card-designs.js";
 import { recapCards } from "./RecapCards.jsx";
 import OctoberChapter, { LAST_OCTOBER_BEAT, OCTOBER_CONTROLS, ProgramLinks } from "./OctoberChapter.jsx";
+import Confetti from "./Confetti.jsx";
 import ShareCard from "./ShareCard.jsx";
 import WrapStats from "./WrapStats.jsx";
 import styles from "./StoryPlayer.module.css";
@@ -22,6 +23,23 @@ const CHAPTERS = {
 const SPRING = { stiffness: 250, damping: 32, mass: .7 };
 const ARRIVAL = [.16, 1, .3, 1];
 
+// Slide-change wipe. The new colour grows over the old scene, the scene is
+// swapped while the screen is fully covered (SWAP_MS), then the colour
+// shrinks away to reveal the new scene.
+const WIPE_S = .85;
+const SWAP_MS = 510;
+const FORWARD_WIPES = [
+  { from: "circle(0% at 100% 100%)", full: "circle(150% at 100% 100%)", to: "circle(0% at 0% 0%)" },
+  { from: "inset(100% 0% 0% 0%)", full: "inset(0% 0% 0% 0%)", to: "inset(0% 0% 100% 0%)" },
+  { from: "circle(0% at 0% 100%)", full: "circle(150% at 0% 100%)", to: "circle(0% at 100% 0%)" },
+];
+const BACKWARD_WIPE = { from: "circle(0% at 0% 0%)", full: "circle(150% at 0% 0%)", to: "circle(0% at 100% 100%)" };
+
+// Where confetti goes off. Keyed by chapter, plus the final slide.
+const artOf = (scene) => scene.chapter === "base" && scene.visual === "desk" ? "desk"
+  : scene.chapter === "opening" && scene.visual === "calendar" && !scene.octoberRun ? "calendar" : null;
+const CONFETTI = { achievements: "burst", cadence: "burst" };
+
 function ReceiptLink({ receipt, compact = false }) {
   return (
     <a href={receipt.url} target="_blank" rel="noopener noreferrer">
@@ -33,7 +51,9 @@ function ReceiptLink({ receipt, compact = false }) {
 }
 
 export default function StoryPlayer({ wrap, header, demo }) {
-  const [{ index, beat, direction }, setPosition] = useState({ index: 0, beat: 0, direction: 1 });
+  const [{ index, beat, direction, nav }, setPosition] = useState({ index: 0, beat: 0, direction: 1, nav: 0 });
+  // What is actually on screen. It trails `index` while a wipe covers the stage.
+  const [view, setView] = useState({ index: 0, beat: 0 });
   const touch = useRef(null);
   const stage = useRef(null);
   const receiptTrigger = useRef(null);
@@ -47,10 +67,14 @@ export default function StoryPlayer({ wrap, header, demo }) {
   const textX = useTransform(tiltX, (value) => value * .22);
   const slides = useMemo(() => styleStory(storySlides(wrap), wrap.username, wrap.year), [wrap]);
   const last = slides.length - 1;
-  const scene = slides[index];
-  const art = scene.chapter === "base" && scene.visual === "desk" ? "desk"
-    : scene.chapter === "opening" && scene.visual === "calendar" && !scene.octoberRun ? "calendar" : null;
+  const scene = slides[view.index] ?? slides[index];
+  const shown = slides[view.index] ? view.index : index;
+  const art = artOf(scene);
   const palette = cardPalettes[art ? "Midnight" : scene.palette];
+  const target = cardPalettes[artOf(slides[index]) ? "Midnight" : slides[index].palette];
+  const confettiColors = useMemo(() => [palette[2], palette[3], palette[4], palette[1]], [palette]);
+  const wipe = direction < 0 ? BACKWARD_WIPE : FORWARD_WIPES[(nav - 1) % FORWARD_WIPES.length];
+  const confetti = shown === last ? "both" : CONFETTI[scene.chapter];
   const Card = recapCards[scene.type];
   const [ground, ink, pop, flare, glow] = palette;
   const byId = new Map(wrap.receipts.map((receipt) => [receipt.id, receipt]));
@@ -63,7 +87,7 @@ export default function StoryPlayer({ wrap, header, demo }) {
       if (nextBeat >= 0 && nextBeat <= maxBeat) return { ...position, beat: nextBeat, direction: step };
       const target = current + step;
       if (!slides[target]) return position;
-      return { index: target, beat: step < 0 ? (LAST_OCTOBER_BEAT[slides[target].octoberRun?.kind] ?? 0) : 0, direction: step };
+      return { index: target, beat: step < 0 ? (LAST_OCTOBER_BEAT[slides[target].octoberRun?.kind] ?? 0) : 0, direction: step, nav: position.nav + 1 };
     });
   }, [slides]);
 
@@ -84,10 +108,19 @@ export default function StoryPlayer({ wrap, header, demo }) {
   }, [move, receiptsOpen]);
 
   useEffect(() => {
+    if (reduced || nav === 0 || view.index === index) {
+      setView((current) => (current.index === index && current.beat === beat ? current : { index, beat }));
+      return undefined;
+    }
+    const timer = setTimeout(() => setView({ index, beat }), SWAP_MS);
+    return () => clearTimeout(timer);
+  }, [index, beat, nav, reduced, view.index]);
+
+  useEffect(() => {
     stage.current?.scrollTo(0, 0);
     tiltX.jump(0);
     tiltY.jump(0);
-  }, [index, beat, tiltX, tiltY]);
+  }, [view, tiltX, tiltY]);
   useEffect(() => { if (index === last) setReceiptsOpen(false); }, [index, last]);
   useEffect(() => { if (receiptsOpen) receiptsHeading.current?.focus(); }, [receiptsOpen]);
 
@@ -104,11 +137,11 @@ export default function StoryPlayer({ wrap, header, demo }) {
       GitHub evidence · {evidence.map((receipt, n) => <span key={receipt.id}>{n > 0 && " · "}<ReceiptLink receipt={receipt} compact /></span>)}
     </p>}
   </div>;
-  const sceneBody = index === last ? <div className={styles.shareFinale}>
+  const sceneBody = shown === last ? <div className={styles.shareFinale}>
     {scene.text && content}
     <ShareCard wrap={wrap} colors={palette} demo={demo} />
   </div> : scene.stat ? <WrapStats scene={scene} reduced={reduced} year={wrap.year} />
-    : scene.octoberRun ? <OctoberChapter scene={scene} year={wrap.year} beat={beat} reduced={reduced} />
+    : scene.octoberRun ? <OctoberChapter scene={scene} year={wrap.year} beat={view.beat} reduced={reduced} />
       : art ? <div className={styles.heroCopy}>{content}</div>
         : <Card scene={scene} activity={wrap.activity} colors={palette} reduced={reduced}>{content}</Card>;
 
@@ -116,7 +149,7 @@ export default function StoryPlayer({ wrap, header, demo }) {
     <section className={styles.player} style={{ "--ground": ground, "--ink": ink, "--pop": pop, "--flare": flare, "--glow": glow }} aria-label="Your year in scenes">
       <div className={styles.header}>{header}</div>
       <div className={styles.chapterBar}>
-        <strong>{CHAPTERS[scene.chapter]}</strong><span>{String(index + 1).padStart(2, "0")} / {String(slides.length).padStart(2, "0")}</span>
+        <strong>{CHAPTERS[slides[index].chapter]}</strong><span>{String(index + 1).padStart(2, "0")} / {String(slides.length).padStart(2, "0")}</span>
       </div>
       <nav className={styles.progress} aria-label="Jump to a scene">
         <span className="sr-only" role="progressbar" aria-label="Story progress" aria-valuemin={1} aria-valuemax={slides.length}
@@ -125,7 +158,7 @@ export default function StoryPlayer({ wrap, header, demo }) {
           <button key={slide.id} type="button" aria-label={`Go to scene ${n + 1}`}
             aria-current={n === index ? "step" : undefined} disabled={last === 0}
             data-state={n === index ? "current" : n < index ? "done" : "todo"}
-            onClick={() => setPosition({ index: n, beat: 0, direction: n < index ? -1 : 1 })} />
+            onClick={() => setPosition((position) => ({ index: n, beat: 0, direction: n < position.index ? -1 : 1, nav: n === position.index ? position.nav : position.nav + 1 }))} />
         ))}
       </nav>
 
@@ -163,17 +196,31 @@ export default function StoryPlayer({ wrap, header, demo }) {
           <div className={styles.backdrop} aria-hidden="true">
             <motion.div className={styles.depth} style={reduced ? undefined : { x: trailX, y: trailY }}>
               {art && <motion.div className={styles.sceneArt}
-                initial={reduced ? false : { x: 54 * direction, scale: 1.09 }} animate={{ x: 0, scale: 1 }}
-                transition={{ duration: reduced ? 0 : .66, ease: ARRIVAL }} />}
+                initial={reduced ? false : { scale: 1.12, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: reduced ? 0 : .8, ease: ARRIVAL, delay: nav > 0 ? .1 : 0 }} />}
             </motion.div>
           </div>
           <motion.div className={styles.sceneSurface} style={reduced ? undefined : { x: textX }}>
-            <motion.div initial={reduced ? false : { x: 22 * direction, opacity: .72 }} animate={{ x: 0, opacity: 1 }}
-              transition={{ duration: reduced ? 0 : .4, ease: ARRIVAL }}>
+            <motion.div initial={reduced ? false : { y: 26, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
+              transition={{ duration: reduced ? 0 : .55, ease: ARRIVAL, delay: nav > 0 ? .12 : 0 }}>
               {sceneBody}
             </motion.div>
           </motion.div>
         </div>
+      </div>
+
+      <div className={styles.wipe} aria-hidden="true">
+        {nav > 0 && !reduced && <>
+          <motion.div key={`${nav}-under`} className={styles.wipeLayer} style={{ background: target[3] }}
+            initial={{ clipPath: wipe.from }}
+            animate={{ clipPath: [wipe.from, wipe.full, wipe.full, wipe.to] }}
+            transition={{ duration: WIPE_S, times: [0, .45, .7, 1], ease: "easeInOut" }} />
+          <motion.div key={`${nav}-over`} className={styles.wipeLayer} style={{ background: target[2] }}
+            initial={{ clipPath: wipe.from }}
+            animate={{ clipPath: [wipe.from, wipe.from, wipe.full, wipe.full, wipe.to] }}
+            transition={{ duration: WIPE_S, times: [0, .1, .55, .68, .95], ease: "easeInOut" }} />
+        </>}
+        {confetti && !reduced && <Confetti key={scene.id} colors={confettiColors} variant={confetti} delay={nav > 0 ? .2 : .5} />}
       </div>
 
       <div className={styles.footer}>
@@ -184,7 +231,7 @@ export default function StoryPlayer({ wrap, header, demo }) {
           <ReceiptText aria-hidden="true" /> Receipts <span>{wrap.receipts.length}</span>
         </button>
         {index < last && <button type="button" className={styles.continueButton} onClick={() => move(1)}>
-          {OCTOBER_CONTROLS[scene.octoberRun?.kind]?.[beat] ?? "Continue"} <ArrowRight aria-hidden="true" />
+          {OCTOBER_CONTROLS[slides[index].octoberRun?.kind]?.[beat] ?? "Continue"} <ArrowRight aria-hidden="true" />
         </button>}
       </div>
 

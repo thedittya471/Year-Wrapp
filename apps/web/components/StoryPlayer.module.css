@@ -359,3 +359,7 @@
   .shareFinale { gap: .9rem; }
   .sharePoster { width: clamp(8.7rem, 23dvh, 14rem); }
 }
+
+/* Slide-change wipe + confetti layer sits exactly over the stage */
+.wipe { grid-area: 4 / 1; position: relative; z-index: 1; overflow: hidden; pointer-events: none; }
+.wipeLayer { position: absolute; inset: 0; clip-path: circle(0% at 100% 100%); will-change: clip-path; }
