@@ -111,3 +111,8 @@ button.link { color: #234c36; background: none; border: 0; padding: 0; text-deco
   button { transition: none; }
   button:not(:disabled):hover, button:not(:disabled):active { transform: none; }
 }
+
+.launch-connected { margin-top: 1.25rem; }
+.launch-connected :is(a, button) { display: inline-flex; align-items: center; gap: .45rem; color: #ddfb86; background: transparent; }
+.launch-connected button { border: 0; padding: 0; text-decoration: underline; }
+.launch-connected svg { width: 1rem; height: 1rem; }

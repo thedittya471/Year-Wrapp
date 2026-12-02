@@ -15,22 +15,65 @@ const UNAVAILABLE = (retryAt) => err(503, "UPSTREAM_UNAVAILABLE", "GitHub isn't 
 const dayBefore = (iso) => new Date(Date.parse(iso) - 86_400_000).toISOString().slice(0, 10);
 const label = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-// Public wrap without releasedYears (added per response so it always reflects current configuration).
-function serializeWrap(snapshot, story, window, timeZone) {
+export function serializeWrap(snapshot, window, { viewedAt, timeZone } = {}) {
+  const story = window.empty
+    ? { route: "quiet", defaultCardId: null, cards: [], receipts: [], scenes: [{ id: "s1", visual: "calendar", text: `${snapshot.year} has only just started. Check back tomorrow for your first day.`, receiptIds: [] }] }
+    : selectStory(snapshot, viewedAt);
   const asOf = dayBefore(window.end);
   const complete = isComplete(snapshot);
   const activity = summarizeActivity(snapshot, timeZone);
+  const scope = snapshot.connected ? "Public and authorized private activity" : "Public activity";
+  const commitGaps = snapshot.coverage.filter(({ source, state }) => source === "projects" && state !== "complete");
+  const reachedScanLimit = commitGaps.some(({ reason }) =>
+    reason?.split(",").some((limit) => ["repo_cap", "page_cap", "request_cap", "deadline"].includes(limit)));
+  const partialLabel = !snapshot.connected ? "Some public activity could not be fully checked"
+    : reachedScanLimit ? "The commit scan reached a collection limit. Counts cover the default-branch commits we verified."
+    : commitGaps.length ? "Some repositories’ commits could not be checked. Counts cover the default-branch commits we verified."
+    : "Some repository activity could not be fully checked.";
   return {
     username: snapshot.profile.login, year: snapshot.year, asOf,
     coverage: complete
-      ? { state: "complete", label: `Public activity through ${label(`${asOf}T00:00:00Z`)} (UTC)` }
-      : { state: "partial", label: "Some public activity could not be fully checked" },
+      ? { state: "complete", label: `${scope} through ${label(`${asOf}T00:00:00Z`)} (UTC)` }
+      : { state: "partial", label: partialLabel },
     route: story.route, scenes: story.scenes,
     activity,
     archetypes: describeArchetype(snapshot, activity),
     cards: story.cards.map(({ id, title, proof, receiptIds }) => ({ id, title, proof, receiptIds })),
     defaultCardId: story.defaultCardId, receipts: story.receipts,
   };
+}
+
+export async function collectPublicSnapshot(session, { username, year, window, maxRepos, accessiblePublicRepos = [], reportReleaseCoverage, fullScan = false }) {
+  const discovery = await discover(session, { username, window, fullScan });
+  if (beforeAccount(window, discovery.profile.createdAt)) return null;
+  if (accessiblePublicRepos.length) {
+    const repos = new Map(discovery.repos.map((repo) => [repo.id, repo]));
+    const candidates = new Set(discovery.candidates.commits);
+    const owned = new Set(discovery.ownedRepoIds);
+    for (const repo of accessiblePublicRepos) {
+      if (!repos.has(repo.id)) repos.set(repo.id, repo);
+      if (repo.defaultBranch && repo.pushedAt >= window.start) candidates.add(repo.id);
+      if (repo.ownerId === discovery.profile.id) owned.add(repo.id);
+    }
+    discovery.repos = [...repos.values()];
+    discovery.candidates.commits = [...candidates];
+    discovery.ownedRepoIds = [...owned];
+  }
+  return collectSnapshot(session, { discovery, year, window, maxRepos, reportReleaseCoverage, fullScan });
+}
+
+export async function collectSnapshot(session, { discovery, year, window, maxRepos, connected = false, reportReleaseCoverage = connected, fullScan = false }) {
+  const guard = (p) => p.catch((e) => {
+    if (!(e instanceof GithubError) || fullScan || ["auth", "rate_limited"].includes(e.kind)) throw e;
+    return { failed: e.reason };
+  });
+  const [projects, collaboration] = await Promise.all([
+    guard(collectProjects(session, { ...discovery, window, maxRepos, connected, fullScan })),
+    guard(collectCollaboration(session, { ...discovery, window, connected, fullScan, ...(fullScan && { maxPrs: Infinity, maxReviewPrs: Infinity }) })),
+  ]);
+  const snapshot = buildSnapshot({ year, window, collectedAt: new Date().toISOString(), discovery, projects, collaboration });
+  if (!window.empty) await collectProjectExtras(session, snapshot, { connected, maxRepos, reportReleaseCoverage, fullScan });
+  return snapshot;
 }
 
 /**
@@ -44,25 +87,9 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
 
   async function collect({ username, year, window, timeZone, viewedAt }) {
     const session = github.lookup();
-    const discovery = await discover(session, { username, window });
-    if (beforeAccount(window, discovery.profile.createdAt)) {
-      return { response: err(400, "YEAR_BEFORE_ACCOUNT", `This account didn't exist yet in ${year}.`, { field: "year" }) };
-    }
-    const guard = (p) => p.catch((e) => {
-      if (!(e instanceof GithubError) || ["auth", "rate_limited"].includes(e.kind)) throw e; // shared failure: not an empty year
-      return { failed: e.reason };
-    });
-    const input = { profile: discovery.profile, repos: discovery.repos, candidates: discovery.candidates, ownedRepoIds: discovery.ownedRepoIds, window, maxRepos: config.github.maxRepos };
-    const [projects, collaboration] = await Promise.all([
-      guard(collectProjects(session, input)),
-      guard(collectCollaboration(session, { profile: discovery.profile, window, repos: discovery.repos })),
-    ]);
-    const snapshot = buildSnapshot({ year, window, collectedAt: new Date().toISOString(), discovery, projects, collaboration });
-    if (!window.empty) await collectProjectExtras(session, snapshot);
-    const story = window.empty
-      ? { route: "quiet", defaultCardId: null, cards: [], receipts: [], scenes: [{ id: "s1", visual: "calendar", text: `${year} has only just started. Check back tomorrow for your first day.`, receiptIds: [] }] }
-      : selectStory(snapshot, viewedAt);
-    const wrap = serializeWrap(snapshot, story, window, timeZone);
+    const snapshot = await collectPublicSnapshot(session, { username, year, window, maxRepos: config.github.maxRepos });
+    if (!snapshot) return { response: err(400, "YEAR_BEFORE_ACCOUNT", `This account didn't exist yet in ${year}.`, { field: "year" }) };
+    const wrap = serializeWrap(snapshot, window, { viewedAt, timeZone });
     const check = validateWrap({ ...wrap, releasedYears: [year] });
     if (!check.ok) { log({ event: "invalid_wrap", problems: check.errors.length }); return { response: err(500, "INTERNAL_ERROR", "Something went wrong building this recap.") }; }
     return { id: snapshot.profile.id, login: snapshot.profile.login, entry: { wrap, complete: isComplete(snapshot) }, stats: session.stats(),

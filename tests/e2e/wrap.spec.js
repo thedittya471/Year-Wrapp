@@ -425,3 +425,49 @@ test("recap follows the requested order and both top-three stacks can be dismiss
   await expect(page.getByRole("img", { name: /Vibe Coder.*10 commits.*4 longest streak.*TypeScript.*August led with 5 active days/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Download PNG" })).toBeVisible();
 });
+
+test("connected recap waits for collection and can share combined counts", async ({ page, baseURL }) => {
+  const headers = { "Access-Control-Allow-Origin": baseURL, "Access-Control-Allow-Credentials": "true" };
+  const shareWrap = { ...fixture("builder"), activity: { activeDays: 1, repositories: 1, counts: { commit_authored: 42 } } };
+  const wrap = { ...shareWrap, activity: {
+    ...shareWrap.activity,
+    counts: { ...shareWrap.activity.counts, commit_authored: 420 },
+    firstCommit: { date: "2026-03-02", repo: "meera-builds/secret-project", title: "Private commit message",
+      url: "https://github.com/meera-builds/secret-project/commit/one" },
+  } };
+  await page.route("**/api/github/session", (route) => route.fulfill({ headers, json: { username: wrap.username } }));
+  let finishCollection;
+  const collected = new Promise((resolve) => { finishCollection = resolve; });
+  await page.route("**/api/me/wrap*", async (route) => {
+    await collected;
+    await route.fulfill({ headers, json: { wrap, shareWrap } });
+  });
+  await page.goto("/?github=connected");
+  try {
+    await expect(page.getByRole("heading", { name: "Collecting your GitHub activity." })).toBeVisible();
+    await expect(scene(page)).toHaveCount(0);
+  } finally {
+    finishCollection();
+  }
+  await expect(scene(page)).toBeVisible();
+  await expect(page.getByText("GitHub contribution calendar")).toHaveCount(0);
+  await expect(page.getByText(/Private commit message/)).toBeVisible();
+  await toEnd(page);
+  await expect(page.getByText("Public share card")).toBeVisible();
+  await expect(page.getByRole("img", { name: new RegExp(`${shareWrap.activity.counts.commit_authored} commits`, "i") })).toBeVisible();
+  await expect(page.getByRole("img", { name: /420 commits/i })).toHaveCount(0);
+  const includePrivate = page.getByRole("checkbox", { name: "Include private activity counts" });
+  await includePrivate.check();
+  const combinedCard = page.getByRole("img", { name: /420 commits/i });
+  await expect(combinedCard).toBeVisible();
+  await expect(combinedCard).not.toHaveAccessibleName(/secret-project|Private commit message/i);
+  await includePrivate.uncheck();
+  await expect(page.getByRole("img", { name: /42 commits/i })).toBeVisible();
+
+  await page.getByRole("button", { name: "New wrap" }).click();
+  const connectedRequest = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/me/wrap");
+  await submit(page, `@${wrap.username.toUpperCase()}`);
+  expect(new URL((await connectedRequest).url()).searchParams.has("username")).toBe(false);
+  await expect(scene(page)).toBeVisible();
+  await expect(page.getByText(/Private commit message/)).toBeVisible();
+});

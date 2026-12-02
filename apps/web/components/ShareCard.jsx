@@ -119,15 +119,17 @@ function renderPoster({ username, year, asOf, title, archetype, facts, languages
   canvas.toBlob(onBlob, "image/png");
 }
 
-export default function ShareCard({ wrap, demo }) {
-  const [image, setImage] = useState(null);
+export default function ShareCard({ wrap, demo, combinedActivity }) {
+  const [includePrivate, setIncludePrivate] = useState(false);
+  const [rendered, setRendered] = useState(null);
+  const image = rendered?.includePrivate === includePrivate ? rendered : null;
   const [message, setMessage] = useState("");
   const card = wrap.cards.find(({ id }) => id === wrap.defaultCardId);
   const archetype = wrap.archetypes?.main?.title;
   const title = archetype ?? TITLES[card?.id] ??
     (wrap.route === "open-source" ? "The Upstream Contributor" :
       wrap.route === "builder" ? "The Build Log" : wrap.coverage.state === "partial" ? "The Story So Far" : "The Next Chapter");
-  const activity = wrap.activity;
+  const activity = includePrivate ? combinedActivity : wrap.activity;
   const monthly = useMemo(() => monthlyActivity(activity?.cadence, wrap.year, wrap.asOf), [activity, wrap.year, wrap.asOf]);
   const facts = useMemo(() => {
     const { activeDays, counts, cadence } = activity ?? {};
@@ -138,8 +140,8 @@ export default function ShareCard({ wrap, demo }) {
       [counts?.issue_opened, "Issues opened"], [counts?.repo_created, "Repos created"],
     ].filter(([value]) => value > 0).slice(0, 4);
   }, [activity]);
-  const languages = useMemo(() => (activity?.languages ?? []).filter(({ repositories }) => repositories > 0).slice(0, 3), [activity]);
-  const note = wrap.coverage.state === "partial" ? "Partial public coverage" :
+  const languages = useMemo(() => (wrap.activity?.languages ?? []).filter(({ repositories }) => repositories > 0).slice(0, 3), [wrap.activity]);
+  const note = includePrivate ? "Public and private activity" : wrap.coverage.state === "partial" ? "Partial public coverage" :
     facts.length ? "Observed public GitHub activity" : "GitHub year in review";
   const filename = `${wrap.username}-github-wrap-${wrap.year}.png`;
 
@@ -147,7 +149,7 @@ export default function ShareCard({ wrap, demo }) {
     let cancelled = false;
     let url;
     try {
-      renderPoster({ ...wrap, title, archetype, facts, languages, monthly, note, demo }, (blob) => {
+      renderPoster({ username: wrap.username, year: wrap.year, asOf: wrap.asOf, title, archetype, facts, languages, monthly, note, demo }, (blob) => {
         if (cancelled) return;
         if (!blob) {
           setMessage("The card image couldn’t be created. Reopen this scene to try again.");
@@ -155,7 +157,7 @@ export default function ShareCard({ wrap, demo }) {
         }
         url = URL.createObjectURL(blob);
         const file = new File([blob], filename, { type: "image/png" });
-        setImage({ url, file, canShare: Boolean(navigator.share && navigator.canShare?.({ files: [file] })) });
+        setRendered({ url, file, includePrivate, canShare: Boolean(navigator.share && navigator.canShare?.({ files: [file] })) });
       });
     } catch {
       setMessage("The card image couldn’t be created. Reopen this scene to try again.");
@@ -164,7 +166,7 @@ export default function ShareCard({ wrap, demo }) {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [wrap, demo, facts, languages, monthly, filename, note, title, archetype]);
+  }, [wrap, demo, facts, languages, monthly, filename, note, title, archetype, includePrivate]);
 
   async function share() {
     try {
@@ -182,6 +184,13 @@ export default function ShareCard({ wrap, demo }) {
 
   return (
     <figure className={styles.shareCard} aria-label="Your share card">
+      {combinedActivity && <div className={styles.shareOptions}>
+        <p>{includePrivate ? "Share card with private counts" : "Public share card"}</p>
+        <label><input type="checkbox" checked={includePrivate} onChange={(event) => {
+          setMessage("");
+          setIncludePrivate(event.target.checked);
+        }} /> Include private activity counts</label>
+      </div>}
       {image ? <img className={styles.sharePoster} src={image.url} alt={description} width="1080" height="1920" />
         : <div className={styles.sharePoster} role="img" aria-label={description} />}
       <figcaption className={styles.shareActions}>

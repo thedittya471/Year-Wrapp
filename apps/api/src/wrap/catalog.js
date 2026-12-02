@@ -4,6 +4,7 @@
 const FMT = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 export const day = (iso) => FMT.format(new Date(iso));
 const name = (r) => r.fullName;
+const projectType = ({ repo, openSource }) => openSource ? "an open-source project" : (repo.visibility ?? "public") === "public" ? "a public project" : "a private project";
 
 // route + priority decide the default within a route (lower priority number wins).
 // `params`: { repo, repos, dates, openSource, text } built by the rules in select-story.js.
@@ -17,9 +18,9 @@ export const CARDS = {
   "repo-on-standby": { route: "builder", priority: 4, title: "Repo on Standby",
     proof: (p) => `Created ${name(p.repo)} on ${day(p.dates[0])}.` },
   "made-the-credits": { route: "open-source", priority: 1, title: "Made the Credits",
-    proof: (p) => `Your pull request on ${name(p.repo)}, ${p.openSource ? "an open-source project" : "a public project"}, was merged on ${day(p.dates[0])}.` },
+    proof: (p) => `Your pull request on ${name(p.repo)}, ${projectType(p)}, was merged on ${day(p.dates[0])}.` },
   "pov-you-hit-send": { route: "open-source", priority: 2, title: "POV: You Hit Send",
-    proof: (p) => `Opened a pull request on ${name(p.repo)}, ${p.openSource ? "an open-source project" : "a public project"}, on ${day(p.dates[0])}.` },
+    proof: (p) => `Opened a pull request on ${name(p.repo)}, ${projectType(p)}, on ${day(p.dates[0])}.` },
   "second-pair-of-eyes": { route: "open-source", priority: 3, title: "Second Pair of Eyes",
     proof: (p) => `Reviewed someone else's pull request on ${name(p.repo)} on ${day(p.dates[0])}.` },
 };
@@ -28,15 +29,15 @@ export const CARDS = {
 export const QUIET = {
   "quiet-window": { title: "The Quiet Window",
     text: (year) => `We could only see part of your ${year} on GitHub. Some activity may be private or couldn't be checked, so we won't guess what's missing.`,
-    proof: () => "Only public activity we could check is shown." },
+    proof: ({ connected }) => connected ? "This recap shows the activity we could verify." : "Only public activity we could check is shown." },
   "episode-zero": { title: "Episode Zero",
-    text: (year) => `Your GitHub story starts here. Your account is new in ${year}, so there's no public activity yet.`,
+    text: (year, { connected }) => `Your GitHub story starts here. Your account is new in ${year}, so there's no ${connected ? "" : "public "}activity yet.`,
     proof: () => "A brand-new account: the first episode is yet to come." },
   "last-save-found": { title: "Last Save Found",
-    text: (year, p) => `No public changes in ${year}, but an older project is still saved: ${name(p.repo)}, created ${p.dates[0].slice(0, 4)}.`,
+    text: (year, p) => `No ${p.connected ? "" : "public "}changes in ${year}, but an older project is still saved: ${name(p.repo)}, created ${p.dates[0].slice(0, 4)}.`,
     proof: (p) => `${name(p.repo)} is still on GitHub, ready to reopen.` },
 };
-export const NEUTRAL_TEXT = (year) => `No public activity found for ${year}. Pick a project and open the first page whenever you're ready.`;
+export const NEUTRAL_TEXT = (year, connected) => `No ${connected ? "" : "public "}activity found for ${year}. Pick a project and open the first page whenever you're ready.`;
 
 export const ITEM_TEXT = {
   repo_created: (i) => `${day(i.at)}: you created ${name(i.repo)}.`,

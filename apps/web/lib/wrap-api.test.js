@@ -16,6 +16,16 @@ describe("fetchWrap", () => {
     expect(urls[1]).toBe("http://api.test/api/wrap?username=meera&year=2026");
   });
 
+  it("avoids a cross-origin redirect when the API base URL has a trailing slash", async () => {
+    const urls = [];
+    const result = await run((url) => {
+      urls.push(url);
+      return json(builder)();
+    }, { baseUrl: "https://api.test/" });
+    expect(urls).toEqual(["https://api.test/api/wrap?username=meera"]);
+    expect(result.ok).toBe(true);
+  });
+
   it("accepts complete and partial wraps", async () => {
     expect(await run(json(builder))).toEqual({ ok: true, wrap: builder });
     expect((await run(json(partial))).wrap.coverage.state).toBe("partial");

@@ -15,6 +15,7 @@ export const ERROR_CODES = [
   "YEAR_UNAVAILABLE", // 400, field: year
   "YEAR_BEFORE_ACCOUNT", // 400, field: year (account did not exist yet)
   "ORGANIZATION_HANDLE", // 400, field: username
+  "GITHUB_CONNECT_REQUIRED", // 401 for signed-in recaps
   "USER_NOT_FOUND", // 404, field: username
   "RATE_LIMITED", // 429, retryAt when known
   "UPSTREAM_UNAVAILABLE", // 503, retryAt when known

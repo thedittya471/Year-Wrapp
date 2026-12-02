@@ -20,7 +20,7 @@ function creditsAiCoauthor(message) {
  * Returns { artifacts, activities, origins, coverage }. Commits are default-branch, author-filtered,
  * and window-filtered locally by author date. Unlinked or mismatched authors are omitted.
  */
-export async function collectProjects(session, { profile, repos, candidates, ownedRepoIds, window, maxRepos = 20 }) {
+export async function collectProjects(session, { profile, repos, candidates, ownedRepoIds, window, maxRepos = 20, connected = false, fullScan = false }) {
   const byId = new Map(repos.map((r) => [r.id, r]));
   const artifacts = new Map();
   const activities = [];
@@ -60,11 +60,12 @@ export async function collectProjects(session, { profile, repos, candidates, own
     } catch (err) {
       if (!(err instanceof GithubError)) throw err;
       if (err.status === 409) continue; // empty repository: nothing authored
-      if (["auth", "rate_limited"].includes(err.kind)) throw err;
+      if (["auth", "rate_limited"].includes(err.kind) || (fullScan && !["forbidden", "not_found"].includes(err.kind))) throw err;
       problems.push({ reason: err.reason, repoIds: [repo.id] });
       if (err.kind === "budget") { problems.push({ reason: err.reason, repoIds: inspect.slice(inspect.indexOf(repo) + 1).map((r) => r.id) }); break; }
       continue;
     }
+    if (connected && out.reason === "auth") throw new GithubError("auth");
     if (!out.complete) problems.push({ reason: out.reason, repoIds: [repo.id] });
     for (const c of out.items) {
       const at = c.commit?.author?.date;

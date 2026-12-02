@@ -27,6 +27,33 @@ The token only needs to read public data (a fine-grained token with no extra per
 In a second terminal, run `NEXT_PUBLIC_API_BASE_URL=http://localhost:3001 pnpm dev:web` and open
 [localhost:3000](http://localhost:3000) to look up a real GitHub username.
 
+## Enable connected GitHub recaps
+
+1. Register a new [GitHub OAuth App](https://github.com/settings/applications/new). For local development, set
+   **Homepage URL** to `http://localhost:3000` and **Authorization callback URL** to
+   `http://localhost:3001/api/github/callback`. Use the deployed HTTPS URLs in production.
+2. Copy the OAuth App's **Client ID** and generate a **Client secret**. Put them in the API environment as
+   `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`. Set `GITHUB_OAUTH_CALLBACK_URL` to the exact callback URL.
+   Keep the existing `WRAP_SESSION_KEY`, or generate one with `openssl rand -hex 32` for a new environment.
+   Share that key across API instances. Keep `GITHUB_TOKEN` for the public username lookup.
+3. Use the same site for the frontend and API (for example, `wrap.example.com` and `api.example.com` over HTTPS).
+   Local development works with two `localhost` ports. For deployments on unrelated hosting domains, use same-site
+   custom domains or route the API through the frontend origin so authenticated requests can carry the session cookie.
+   The callback returns to the first origin configured in `FRONTEND_ORIGIN`.
+4. Restart the API and choose **Connect GitHub for private activity**. After GitHub authorizes the account, the recap
+   automatically discovers repos the user owns, collaborates on, or can read through an organization membership.
+   The recap also lists organizations GitHub makes visible to the OAuth token.
+
+Existing GitHub App credentials (`GITHUB_APP_*`) can be removed from the environment after switching. Users reconnect once
+with the OAuth App. GitHub OAuth requires the broad `repo` scope, which can grant repository write access. Wrapped only
+reads repository data and uses `read:org` to list memberships. A successful connection opens the same story player as
+a username lookup, with the account’s authorized activity included. Organization policies and SSO can restrict the data GitHub
+returns. The recap covers default-branch commits and observed activity in the selected year, with limits on GitHub requests
+and pagination. A connected recap follows available pages before generating the story. If GitHub interrupts that scan,
+Wrapped reports the failure and the user can retry. Username lookups keep their smaller request budget. Typing your own
+username while signed in opens the connected recap. The PNG shows public data by default with an option to include
+combined activity counts. Private repository names, messages, and links stay in the signed-in story.
+
 ## Smoke check
 
 ```sh

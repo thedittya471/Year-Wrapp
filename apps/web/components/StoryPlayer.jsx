@@ -50,7 +50,7 @@ function ReceiptLink({ receipt, compact = false }) {
   );
 }
 
-export default function StoryPlayer({ wrap, header, demo }) {
+export default function StoryPlayer({ wrap, header, demo, connected = false, shareWrap = wrap }) {
   const [{ index, beat, direction, nav }, setPosition] = useState({ index: 0, beat: 0, direction: 1, nav: 0 });
   // What is actually on screen. It trails `index` while a wipe covers the stage.
   const [view, setView] = useState({ index: 0, beat: 0 });
@@ -65,7 +65,7 @@ export default function StoryPlayer({ wrap, header, demo }) {
   const trailX = useTransform(tiltX, (value) => value * -.55);
   const trailY = useTransform(tiltY, (value) => value * -.55);
   const textX = useTransform(tiltX, (value) => value * .22);
-  const slides = useMemo(() => styleStory(storySlides(wrap), wrap.username, wrap.year), [wrap]);
+  const slides = useMemo(() => styleStory(storySlides(wrap, connected), wrap.username, wrap.year), [wrap, connected]);
   const last = slides.length - 1;
   const scene = slides[view.index] ?? slides[index];
   const shown = slides[view.index] ? view.index : index;
@@ -137,7 +137,10 @@ export default function StoryPlayer({ wrap, header, demo }) {
       GitHub evidence · {evidence.map((receipt, n) => <span key={receipt.id}>{n > 0 && " · "}<ReceiptLink receipt={receipt} compact /></span>)}
     </p>}
   </div>;
-  const sceneBody = shown === last ? <ShareCard wrap={wrap} demo={demo} />
+  const finale = shareWrap
+    ? <ShareCard wrap={shareWrap} demo={demo} combinedActivity={connected ? wrap.activity : undefined} />
+    : <WrapStats scene={{ text: "Your wrap is ready.", caption: "The public share card is temporarily unavailable." }} reduced={reduced} />;
+  const sceneBody = shown === last ? finale
     : scene.stat ? <WrapStats scene={scene} reduced={reduced} />
     : scene.octoberRun ? <OctoberChapter scene={scene} year={wrap.year} beat={view.beat} reduced={reduced} />
       : art ? <div className={styles.heroCopy}>{content}</div>
@@ -240,7 +243,7 @@ export default function StoryPlayer({ wrap, header, demo }) {
             <button type="button" aria-label="Close receipts" onClick={() => { setReceiptsOpen(false); receiptTrigger.current?.focus(); }}><X aria-hidden="true" /></button>
           </div>
           {scene.octoberRun && <p>{scene.caption}</p>}
-          {wrap.receipts.length === 0 ? <p>No public links for this recap.</p> : <ul>{wrap.receipts.map((receipt) => <li key={receipt.id}><ReceiptLink receipt={receipt} /></li>)}</ul>}
+          {wrap.receipts.length === 0 ? <p>No links for this recap.</p> : <ul>{wrap.receipts.map((receipt) => <li key={receipt.id}><ReceiptLink receipt={receipt} /></li>)}</ul>}
           {slides.filter(({ stat }) => stat).map(({ id, text, metric, ranking, facts, caption, badges }) => (
             <section key={id} className={styles.receiptDetail}>
               <h4>{text}</h4>
