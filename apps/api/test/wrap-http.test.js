@@ -30,12 +30,12 @@ function fakeGithub(over = {}) {
 const servers = [];
 afterEach(async () => { while (servers.length) await new Promise((r) => servers.pop().close(r)); });
 
-async function start({ world = fakeGithub(), config = {}, now = "2026-11-28T12:00:00Z" } = {}) {
+async function start({ world = fakeGithub(), config = {}, now = "2026-11-28T12:00:00Z", profileStats } = {}) {
   const time = { t: Date.parse(now) };
   const cfg = { frontendOrigins: ["https://wrap.example"], githubToken: "t", releasedYears: [2026], github: { ...GITHUB_LIMITS }, cache: { ...CACHE_LIMITS },
     throttle: { ...THROTTLE_LIMITS }, ...config };
   const logs = [];
-  const app = createApp({ config: cfg, clock: () => new Date(time.t), fetch: world.fetch, log: (e) => logs.push(e) });
+  const app = createApp({ config: cfg, clock: () => new Date(time.t), fetch: world.fetch, log: (e) => logs.push(e), profileStats });
   const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
   servers.push(server);
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -44,6 +44,86 @@ async function start({ world = fakeGithub(), config = {}, now = "2026-11-28T12:0
 }
 const okWrap = ({ res, body }) => { expect(res.status).toBe(200); expect(validateWrap(body)).toEqual({ ok: true, errors: [] }); return body; };
 const okErr = ({ res, body }, status, code) => { expect(res.status).toBe(status); expect(validateError(body).errors).toEqual([]); expect(body.error.code).toBe(code); return body.error; };
+
+describe("profile stats", () => {
+  it("records verified identities on successful lookups including cache hits, and publishes aggregate counts only", async () => {
+    const records = new Map();
+    const profileStats = {
+      record: async (id, username, firstSeenAt) => {
+        if (!records.has(id)) records.set(id, { username, firstSeenAt });
+      },
+      totals: async () => ({ total: records.size, today: records.size, last7Days: records.size, last30Days: records.size, records: [...records] }),
+    };
+    const { base, get, time, logs } = await start({ profileStats });
+    okErr(await get("?username=!"), 400, "INVALID_USERNAME");
+    expect(records.size).toBe(0);
+    expect((await get("?username=Meera-Builds", { method: "HEAD" })).res.status).toBe(200);
+    expect(records.size).toBe(0);
+    okWrap(await get("?username=Meera-Builds"));
+    time.t += 1000;
+    okWrap(await get("?username=%40meera-builds"));
+    expect(logs.at(-1).cache).toBe("hit");
+    expect([...records]).toEqual([["U_meera", { username: "meera-builds", firstSeenAt: new Date(time.t - 1000) }]]);
+    const stats = await fetch(base + "/api/stats");
+    expect(stats.headers.get("cache-control")).toBe("no-store");
+    expect(await stats.json()).toEqual({ total: 1, today: 1, last7Days: 1, last30Days: 1 });
+  });
+
+  it("tries recording again on a cached lookup when MongoDB was unavailable", async () => {
+    let attempts = 0;
+    const profileStats = {
+      record: async () => { if (++attempts === 1) throw new Error("database unavailable"); },
+      totals: async () => { throw new Error("database unavailable"); },
+    };
+    const { base, get, logs } = await start({ profileStats });
+    okWrap(await get("?username=meera-builds"));
+    expect(logs).toContainEqual({ event: "profile_stats_unavailable", operation: "record" });
+    okWrap(await get("?username=meera-builds"));
+    expect(attempts).toBe(2);
+    const stats = await fetch(base + "/api/stats");
+    expect(stats.status).toBe(503);
+    expect(stats.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("waits for the first profile write before serving the wrap and returns the updated stats without caching", async () => {
+    const writeStarted = Promise.withResolvers();
+    const finishWrite = Promise.withResolvers();
+    let total = 0;
+    const { base, get } = await start({ profileStats: {
+      record: async () => { writeStarted.resolve(); await finishWrite.promise; total++; },
+      totals: async () => ({ total, today: total, last7Days: total, last30Days: total }),
+    } });
+    const stats = async () => (await fetch(base + "/api/stats")).json();
+    expect((await stats()).total).toBe(0);
+    const result = get("?username=meera-builds");
+    await writeStarted.promise;
+    try {
+      expect(await Promise.race([result.then(() => "response"), stats().then((data) => data.total)])).toBe(0);
+    } finally {
+      finishWrite.resolve();
+    }
+    okWrap(await result);
+    expect((await stats()).total).toBe(1);
+  });
+
+  it.each([
+    ["vercel", { "x-vercel-ip-country": "FR", "x-vercel-ip-city": "%C3%89vry", "x-vercel-ip-latitude": "48.63", "x-vercel-ip-longitude": "2.45" },
+      { country: "FR", city: "Évry", latitude: 48.6, longitude: 2.5 }],
+    ["cloudflare", { "cf-ipcountry": "GH", "cf-ipcity": "Accra", "cf-iplatitude": "5.55", "cf-iplongitude": "-0.2", "x-vercel-ip-country": "FR" },
+      { country: "GH", city: "Accra", latitude: 5.6, longitude: -0.2 }],
+    ["cloudflare", { "cf-ipcountry": "IN", "cf-ipcity": "Kolkata", "cf-iplatitude": "93", "cf-iplongitude": "88.36" },
+      { country: "IN", city: "Kolkata" }],
+    ["cloudflare", { "cf-ipcountry": "IN", "cf-ipcity": "%" }, { country: "IN" }],
+    ["cloudflare", { "cf-ipcountry": "XX", "cf-ipcity": "Kolkata" }, undefined],
+    ["none", { "cf-ipcountry": "IN", "cf-ipcity": "Kolkata" }, undefined],
+  ])("records a bounded first-lookup location using %s headers", async (geoProvider, headers, location) => {
+    const records = [];
+    const { get } = await start({ config: { geoProvider }, profileStats: { record: async (...args) => records.push(args) } });
+    const body = okWrap(await get("?username=meera-builds", { headers }));
+    expect(body).not.toHaveProperty("location");
+    expect(records).toEqual([["U_meera", "meera-builds", expect.any(Date), location]]);
+  });
+});
 
 describe("outcomes", () => {
   it("200 complete: a builder wrap that validates against the contract", async () => {

@@ -56,13 +56,13 @@ async function collectPublicSnapshot(session, { username, year, window, maxRepos
 }
 
 /**
- * Orchestrates cache, coalescing, collection, selection. Returns { status, body, log }.
+ * Orchestrates cache, coalescing, collection, selection. Returns { status, body, accountId? }.
  * deps: { github, cache, config, log }
  */
 export function createWrapService({ github, cache, config, log = () => {} }) {
   const inflight = new Map();
   const entryKey = (id, year, window, timeZone, viewingMonth, recap) => [id, year, recap ? "recap" : "story", timeZone, window.end.slice(0, 10), viewingMonth, SCOPE_VERSION, RULES_VERSION].join("|");
-  const ok = (entry, extra) => ({ status: 200, body: { ...entry.wrap, releasedYears: config.releasedYears }, ...extra });
+  const ok = (entry, accountId, extra) => ({ status: 200, accountId, body: { ...entry.wrap, releasedYears: config.releasedYears }, ...extra });
 
   async function collect({ username, year, window, timeZone, viewedAt, recap }) {
     const session = github.lookup();
@@ -89,7 +89,7 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
     const viewingMonth = viewedAt.slice(0, 7);
     const aliasId = cache.userId(username);
     const hit = aliasId && cache.get(entryKey(aliasId, year, window, timeZone, viewingMonth, recap));
-    if (hit && !hit.stale) { log({ event: "wrap", cache: "hit", year, ms: Date.now() - started }); return ok(hit.value, { cache: "hit" }); }
+    if (hit && !hit.stale) { log({ event: "wrap", cache: "hit", year, ms: Date.now() - started }); return ok(hit.value, aliasId, { cache: "hit" }); }
 
     const key = entryKey(username, year, window, timeZone, viewingMonth, recap);
     let work = inflight.get(key);
@@ -112,7 +112,7 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
       if (!entry.complete && existing?.value.complete) entry = existing.value; // an incomplete refresh never replaces a complete entry
       else cache.set(k, entry, entry.complete ? config.cache.ttlMs : config.cache.incompleteTtlMs);
       log({ event: "wrap", cache: coalesced ? "coalesced" : "miss", year, ms: Date.now() - started, upstreamCalls: out.stats.requests, complete: entry.complete, reasons: out.reasons });
-      return ok({ wrap: entry.wrap }, { cache: coalesced ? "coalesced" : "miss" });
+      return ok({ wrap: entry.wrap }, out.id, { cache: coalesced ? "coalesced" : "miss" });
     } catch (e) {
       let response;
       if (e instanceof ProfileError) {
@@ -120,7 +120,7 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
           ? err(404, "USER_NOT_FOUND", "We couldn't find that GitHub user.", { field: "username" })
           : err(400, "ORGANIZATION_HANDLE", "That's an organization. Enter a personal GitHub username.", { field: "username" });
       } else if (e instanceof GithubError) {
-        if (stale) { log({ event: "wrap", cache: "stale", kind: e.kind, year }); return ok({ wrap: stale.value.wrap }, { cache: "stale" }); }
+        if (stale) { log({ event: "wrap", cache: "stale", kind: e.kind, year }); return ok({ wrap: stale.value.wrap }, staleId, { cache: "stale" }); }
         response = UNAVAILABLE(e.retryAt);
         log({ event: "wrap", kind: e.kind, year, ms: Date.now() - started });
       } else throw e;

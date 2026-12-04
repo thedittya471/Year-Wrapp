@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@wrap/contracts": "workspace:*",
+    "cobe": "^2.1.0",
     "gsap": "^3.15.1",
     "lucide-react": "^1.82.0",
     "motion": "^14.14.0",
