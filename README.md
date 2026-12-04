@@ -20,7 +20,7 @@ pnpm --filter @wrap/api start            # or `dev` for watch mode
 ```
 
 Settings (all in `apps/api/.env.example`): `PORT`, `FRONTEND_ORIGIN` (CORS allowlist), `GITHUB_TOKEN` (server-side only),
-`RELEASED_YEARS`, `TRUST_PROXY`. A missing or invalid setting stops startup and the message names the setting, never its value.
+`RELEASED_YEARS`, `TRUST_PROXY`, and optional `ARCHETYPE_THRESHOLDS`. A missing or invalid setting stops startup and the message names the setting, never its value.
 
 The token only needs to read public data (a fine-grained token with no extra permissions, or a classic token with no scopes).
 
@@ -38,6 +38,8 @@ breakdown for owned public repositories, excluding forks. Stars are current tota
 all public repositories the user owns. Repository and
 language pages are followed before returning the recap. Both metrics use GitHub's
 repository-level data and the calendar uses GitHub's profile attribution rules.
+
+The profile slide shows the developer archetypes earned from observed public activity. The main archetype also appears on the share card. See [ARCHETYPES.md](ARCHETYPES.md) for criteria, data coverage, and threshold overrides.
 
 On the final slide, **You vs 2025** compares contributions, longest streak, active days,
 busiest month, and busiest weekday against the previous full calendar year. The dialog

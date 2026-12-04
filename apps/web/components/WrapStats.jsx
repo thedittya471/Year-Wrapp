@@ -1,7 +1,8 @@
 "use client";
 
-import { Award, Medal, MoonStar } from "lucide-react";
+import { Award } from "lucide-react";
 import { motion } from "motion/react";
+import { useState } from "react";
 import BlurText from "./reactbits/BlurText.jsx";
 import CardSwap from "./reactbits/CardSwap.jsx";
 import CountUp from "./reactbits/CountUp.jsx";
@@ -12,6 +13,7 @@ import styles from "./StoryPlayer.module.css";
 const ARRIVAL = [0.22, 1, 0.36, 1];
 const MONTH_SHORT = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
 const MONTH_LONG = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" });
+const LANGUAGE_COLORS = ["#d9f875", "#ea91d6", "#9ea7ff", "#ffb477", "#7ee0cd", "#a4ad9d"];
 
 function Count({ value, reduced }) {
   return (
@@ -64,28 +66,77 @@ function MonthChart({ months }) {
   );
 }
 
-const badgeIcons = { main: Award, bonus: MoonStar, tier: Medal };
+function LanguagePie({ shares, label, reduced }) {
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const entries = shares.filter(({ percent }) => percent > 0);
+  if (!entries.length) return <p className={styles.caption}>GitHub reported no language data for these repositories.</p>;
 
-function BadgeReveal({ badge: { title, kind, proof }, reduced }) {
-  const Icon = badgeIcons[kind];
-  const metal = kind === "tier" ? title.split(" ")[0].toLowerCase() : undefined;
+  const activeIndex = entries[selectedIndex] ? selectedIndex : 0;
+  const active = entries[activeIndex];
+  const total = entries.reduce((sum, { percent }) => sum + percent, 0);
+  let angle = 0;
+  const slices = entries.map(({ percent }, index) => {
+    const start = angle;
+    angle = index === entries.length - 1 ? 360 : angle + 360 * percent / total;
+    const span = angle - start;
+    const gap = entries.length > 1 ? Math.min(3, span / 5) : 0;
+    const middle = (start + span / 2) * Math.PI / 180;
+    return {
+      "--slice-color": LANGUAGE_COLORS[index],
+      "--slice-start": `${start + gap / 2}deg`,
+      "--slice-span": `${span - gap}deg`,
+      "--slice-x": `${7 * Math.sin(middle)}px`,
+      "--slice-y": `${-7 * Math.cos(middle)}px`,
+    };
+  });
+  return (
+    <figure className={styles.languageFigure} aria-label="Language distribution pie chart">
+      <div className={styles.languagePie} aria-hidden="true">
+        <motion.div className={styles.languageRing} data-language-ring
+          initial={reduced ? false : { "--pie-angle": "0deg" }}
+          animate={{ "--pie-angle": "360deg" }}
+          transition={{ duration: reduced ? 0 : .95, ease: ARRIVAL }}>
+          {slices.map((style, index) => (
+            <span key={entries[index].name} className={styles.languageSlice} data-language-slice
+              data-selected={index === activeIndex && entries.length > 1} style={style} />
+          ))}
+        </motion.div>
+        <div className={styles.languageCenter} data-language-center>
+          <strong style={{ color: LANGUAGE_COLORS[activeIndex] }}>{formatPercent(active.percent)}</strong>
+          <span>{active.name}</span>
+        </div>
+      </div>
+      <ul className={styles.languageShares} aria-label={label} role="list">
+        {entries.map(({ name, percent }, index) => (
+          <li key={name}>
+            <button type="button" aria-pressed={index === activeIndex} onClick={() => setSelectedIndex(index)}>
+              <span className={styles.languageSwatch} style={{ backgroundColor: LANGUAGE_COLORS[index] }} aria-hidden="true" />
+              <span>{name}</span><span>{formatPercent(percent)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </figure>
+  );
+}
+
+function ArchetypeReveal({ archetype: { title, proof, tagline }, reduced }) {
   return (
     <li className={styles.badgeReveal}>
       <motion.div
         className={styles.badgeMedal}
-        data-kind={kind}
-        data-metal={metal}
         aria-hidden="true"
         initial={reduced ? false : { opacity: 0, scale: 0.78, rotate: -9 }}
         animate={{ opacity: 1, scale: 1, rotate: 0 }}
         transition={{ duration: reduced ? 0 : 0.52, ease: ARRIVAL }}
       >
         <div className={styles.badgeFace}>
-          <Icon strokeWidth={1.6} />
+          <Award strokeWidth={1.6} />
         </div>
       </motion.div>
       <div>
         <h4>{title}</h4>
+        {tagline && <p className={styles.caption}><strong>{tagline}</strong></p>}
         <p className={styles.caption}>{proof}</p>
       </div>
     </li>
@@ -111,24 +162,11 @@ export default function WrapStats({ scene, reduced }) {
         />
       </h3>
       {scene.highlight && <p className={styles.statHighlight}>{scene.highlight}</p>}
-      {scene.languageShares && (
-        scene.languageShares.length ? (
-          <ul className={styles.languageShares} aria-label="Languages by share of code bytes" role="list">
-            {scene.languageShares.map(({ name, percent }) => (
-              <li key={name}>
-                <span>{name}</span><span>{formatPercent(percent)}</span>
-                <span className={styles.languageTrack} aria-hidden="true">
-                  <i style={{ width: `${percent}%` }} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : <p className={styles.caption}>GitHub reported no language data for these repositories.</p>
-      )}
-      {scene.badges && (
-        <ul className={styles.badgeList} aria-label="Earned badges" role="list">
-          {scene.badges.map((badge) => (
-            <BadgeReveal key={badge.title} badge={badge} reduced={reduced} />
+      {scene.languageShares && <LanguagePie shares={scene.languageShares} label={scene.languageLabel ?? "Languages by share of code bytes"} reduced={reduced} />}
+      {scene.archetypes && (
+        <ul className={styles.badgeList} aria-label="Developer archetypes" role="list">
+          {scene.archetypes.map((archetype) => (
+            <ArchetypeReveal key={archetype.title} archetype={archetype} reduced={reduced} />
           ))}
         </ul>
       )}
@@ -143,8 +181,8 @@ export default function WrapStats({ scene, reduced }) {
       {scene.ranking?.length > 0 && (
         <CardSwap
           items={scene.ranking}
-          packTitle={scene.chapter === "languages" ? `Your Top ${scene.ranking.length} Languages` : `Your Top ${scene.ranking.length} Projects`}
-          itemLabel={scene.chapter === "languages" ? "TOP LANGUAGE" : "TOP PROJECT"}
+          packTitle={`Your Top ${scene.ranking.length} Projects`}
+          itemLabel="TOP PROJECT"
           reduced={reduced}
         />
       )}

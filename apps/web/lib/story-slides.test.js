@@ -1,10 +1,17 @@
 import { expect, it } from "vitest";
-import { storySlides } from "./story-slides.js";
+import { storySlides, wrapArchetypes } from "./story-slides.js";
 
 const wrap = {
   year: 2026, asOf: "2026-12-01", route: "builder",
   scenes: [{ id: "opening", text: "Your year" }, { id: "ending", text: "Your recap" }],
 };
+
+it("combines overlapping entries in an older archetype response", () => {
+  const midnight = { title: "Midnight Menace", proof: "You worked overnight." };
+  expect(wrapArchetypes({ main: midnight, additional: [{ title: "The Steady Builder", proof: "Observed activity." }],
+    bonus: { title: "Night Owl", proof: "Old night rule." }, tier: { title: "Gold Consistency", proof: "Active in 32 weeks." },
+  })).toEqual([midnight, { title: "The Steady Builder", proof: "Gold Consistency. Active in 32 weeks." }]);
+});
 
 it("omits zero counts and keeps the fallback for a recap without milestones or rankings", () => {
   const slides = storySlides({ ...wrap, activity: {

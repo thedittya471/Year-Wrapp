@@ -36,17 +36,17 @@ const nextLink = (res) => /<([^>]+)>;\s*rel="next"/.exec(res.headers.get("link")
 
 /** limits: { maxRequests, maxPages, deadlineMs, requestTimeoutMs }. Call lookup() once per user lookup. */
 export function createGithubClient({ token, fetch = globalThis.fetch, clock = Date.now, limits }) {
-  function lookup() {
+  function lookup({ maxRequests = limits.maxRequests, deadlineMs = limits.deadlineMs } = {}) {
     const started = clock();
     let requests = 0;
 
     async function send(url, init = {}, publicProfile = false) {
       if (new URL(url).origin !== (publicProfile ? PROFILE_ORIGIN : API_ORIGIN)) throw new GithubError("bad_request");
       const elapsed = clock() - started;
-      if (elapsed >= limits.deadlineMs) throw new GithubError("budget", { reason: "deadline" });
-      if (requests >= limits.maxRequests) throw new GithubError("budget", { reason: "request_cap" });
+      if (elapsed >= deadlineMs) throw new GithubError("budget", { reason: "deadline" });
+      if (requests >= maxRequests) throw new GithubError("budget", { reason: "request_cap" });
       requests++;
-      const timeout = Math.min(limits.requestTimeoutMs, limits.deadlineMs - elapsed);
+      const timeout = Math.min(limits.requestTimeoutMs, deadlineMs - elapsed);
       const timeoutSignal = AbortSignal.timeout(timeout);
       let res;
       try {

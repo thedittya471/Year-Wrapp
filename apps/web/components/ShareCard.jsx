@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import YearComparison from "./YearComparison.jsx";
 import TiltedCard from "./reactbits/TiltedCard.jsx";
-import { contributionPeaks, formatPercent, languageBreakdown } from "../lib/story-slides.js";
+import { contributionPeaks, formatPercent, languageBreakdown, wrapArchetypes } from "../lib/story-slides.js";
 import styles from "./StoryPlayer.module.css";
 
 const TITLES = {
@@ -110,7 +110,7 @@ function summaryRows(summary) {
 }
 
 function renderPoster(cardDef, data, onBlob) {
-  const { username, year, title, facts, languages, topRepos, monthly, note, demo, summary } = data;
+  const { username, year, title, archetype, facts, languages, topRepos, monthly, note, demo, summary } = data;
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1920;
@@ -144,6 +144,7 @@ function renderPoster(cardDef, data, onBlob) {
     write(`GitHub Wrap ${year}`, 51, 148, "750 26px system-ui", accent, 438);
     write(summary.name, 51, 213, "850 48px system-ui", ink, 438);
     write(`@${username}`, 51, 255, "600 22px system-ui", muted, 438);
+    if (archetype) write(archetype, 51, 282, "750 20px system-ui", accent, 438);
     for (const [index, [label, value]] of summaryRows(summary).entries()) {
       const x = index % 2 === 0 ? 38 : 282;
       const y = 360 + Math.floor(index / 2) * 88;
@@ -255,7 +256,7 @@ export default function ShareCard({ wrap, demo }) {
   const summary = wrap.summary;
   const cardDefs = summary ? SUMMARY_CARDS : CARD_DEFS;
   const card = wrap.cards.find(({ id }) => id === wrap.defaultCardId);
-  const archetype = wrap.archetypes?.main?.title;
+  const archetype = wrapArchetypes(wrap.archetypes)[0]?.title;
   const title = archetype ?? TITLES[card?.id] ??
     (wrap.route === "open-source" ? "The Upstream Contributor" :
       wrap.route === "builder" ? "The Build Log" : wrap.coverage.state === "partial" ? "The Story So Far" : "The Next Chapter");
@@ -282,7 +283,7 @@ export default function ShareCard({ wrap, demo }) {
       for (const cardDef of cardDefs) {
         const suffix = cardDef.id === "self" ? "" : `-${cardDef.id}`;
         const filename = `${wrap.username}-github-wrap-${wrap.year}${suffix}.png`;
-        renderPoster(cardDef, { username: wrap.username, year: wrap.year, title, facts, languages, topRepos, monthly, note, demo, summary }, (blob) => {
+        renderPoster(cardDef, { username: wrap.username, year: wrap.year, title, archetype, facts, languages, topRepos, monthly, note, demo, summary }, (blob) => {
           if (cancelled) return;
           if (!blob) {
             setMessage("The card image couldn’t be created. Reopen this scene to try again.");
@@ -304,7 +305,7 @@ export default function ShareCard({ wrap, demo }) {
       cancelled = true;
       for (const url of urls) URL.revokeObjectURL(url);
     };
-  }, [wrap.username, wrap.year, title, facts, languages, topRepos, monthly, note, demo, cardDefs, summary]);
+  }, [wrap.username, wrap.year, title, archetype, facts, languages, topRepos, monthly, note, demo, cardDefs, summary]);
 
   const activeDef = cardDefs[activeIndex];
   const activeImage = rendered[activeDef.id];
@@ -324,7 +325,7 @@ export default function ShareCard({ wrap, demo }) {
   }
 
   const description = summary ? [
-    `@${wrap.username}, ${wrap.year}`, ...summaryRows(summary).map(([label, value]) => `${label} ${value}`),
+    `@${wrap.username}, ${wrap.year}`, ...(archetype ? [archetype] : []), ...summaryRows(summary).map(([label, value]) => `${label} ${value}`),
     ...languageBreakdown(summary).map(({ name, percent }) => `${name} ${formatPercent(percent)}`),
   ].join(". ") : [`@${wrap.username}, ${wrap.year}`, title,
     ...facts.map(([value, label]) => `${value.toLocaleString("en-US")} ${label.toLowerCase()}`),

@@ -130,10 +130,13 @@ export function validateWrap(w) {
 
   if (w.archetypes !== undefined) {
     const { archetypes } = w;
-    const isBadge = (entry) => isObj(entry) && isStr(entry.title) && isStr(entry.proof);
+    const isBadge = (entry) => isObj(entry) && isStr(entry.title) && isStr(entry.proof) &&
+      (entry.tagline === undefined || isStr(entry.tagline)) && (entry.description === undefined || isStr(entry.description)) &&
+      (entry.confidence === undefined || (Number.isInteger(entry.confidence) && entry.confidence >= 0 && entry.confidence <= 100));
     if (!isObj(archetypes) || ["main", "bonus", "tier"].some((key) => archetypes[key] !== undefined && !isBadge(archetypes[key])) ||
         (archetypes.additional !== undefined && (!Array.isArray(archetypes.additional) ||
-          archetypes.additional.length > 2 || !archetypes.additional.every(isBadge)))) {
+          archetypes.additional.length > 4 - Number(Boolean(archetypes.bonus)) - Number(Boolean(archetypes.tier)) ||
+          !archetypes.additional.every(isBadge)))) {
       errors.push("invalid archetypes");
     }
   }

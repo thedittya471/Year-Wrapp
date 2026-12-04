@@ -28,7 +28,7 @@ const go = async (page, number) => {
 const toEnd = async (page) => go(page, Number(await scene(page).getAttribute("aria-valuemax")));
 const fulfill = (page, body, status = 200) => page.route("**/api/wrap*", (r) => r.fulfill({ status, json: body }));
 
-test("real two-origin nine-slide recap uses the calendar and all public repository pages", async ({ page, request }, info) => {
+test("real two-origin nine-slide recap uses the calendar and all public repository pages", async ({ page, request, isMobile }, info) => {
   const w = watch(page);
   await page.addInitScript(() => {
     Object.defineProperties(navigator, {
@@ -45,6 +45,8 @@ test("real two-origin nine-slide recap uses the calendar and all public reposito
   await expect(page.getByRole("heading", { name: "Your GitHub Wrap 2026" })).toBeVisible();
   await go(page, 2);
   await expect(page.getByRole("heading", { name: "Let’s go, Meera Builds!" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Refactor Addict" })).toBeVisible();
+  await expect(page.getByText("It worked perfectly. So naturally, you rewrote it.")).toBeVisible();
   await expect(page.locator('img[src^="https://avatars.githubusercontent.com/"]')).toBeVisible();
   await go(page, 3);
   await expect(page.getByRole("heading", { name: "Longest contribution streak" })).toBeVisible();
@@ -53,7 +55,15 @@ test("real two-origin nine-slide recap uses the calendar and all public reposito
   await expect(page.getByText("GitHub contributions", { exact: true })).toBeVisible();
   await expect(page.getByText("Commits credited by GitHub")).toHaveCount(0);
   await go(page, 5);
-  await expect(page.getByRole("list", { name: "Languages by share of code bytes" })).toContainText("Other10%");
+  const pie = page.getByRole("figure", { name: "Language distribution pie chart" });
+  await expect(pie.getByRole("list", { name: "Languages by share of code bytes" })).toContainText("Other10%");
+  await expect(pie.locator("[data-language-slice]").first()).toHaveCSS("background-image", /conic-gradient/);
+  await expect(pie.locator("[data-language-ring]")).toHaveCSS("--pie-angle", "360deg");
+  const other = pie.getByRole("button", { name: /^Other/ });
+  if (isMobile) await other.tap();
+  else await other.press("Enter");
+  await expect(other).toHaveAttribute("aria-pressed", "true");
+  await expect(pie.locator("[data-language-center]")).toHaveText("10%Other");
   await expect(page.getByRole("listitem")).toHaveCount(6);
   await expect(page.getByText("Java", { exact: true })).toHaveCount(0);
   await go(page, 6);
@@ -64,7 +74,7 @@ test("real two-origin nine-slide recap uses the calendar and all public reposito
   await go(page, 8);
   await expect(page.getByRole("heading", { name: "Stars across your repositories" })).toBeVisible();
   await toEnd(page);
-  await expect(page.getByRole("img", { name: /Contributions 11.*Longest streak 3 days.*Public repo stars 36.*Busiest month September.*Busiest weekday Wednesday/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Refactor Addict.*Contributions 11.*Longest streak 3 days.*Public repo stars 36.*Busiest month September.*Busiest weekday Wednesday/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /Commits credited/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Share card" }).click();
   expect(await page.evaluate(() => window.sharedCard)).toMatch(/-github-wrap-2026\.png$/);
@@ -369,7 +379,7 @@ test("mobile swipe turns slides in both directions", async ({ page, isMobile }) 
   await submit(page, wrap.username);
   await expect(scene(page)).toHaveAttribute("aria-valuenow", "1");
   await expect(page.getByRole("heading", { name: "Vibe Coder" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Silver Consistency" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The Steady Builder" })).toBeVisible();
   const devtools = await page.context().newCDPSession(page);
   const swipe = async (fromY, toY) => {
     const x = 180;
@@ -385,7 +395,7 @@ test("mobile swipe turns slides in both directions", async ({ page, isMobile }) 
   await swipe(160, 420);
   await expect(scene(page)).toHaveAttribute("aria-valuenow", "1");
   await expect(page.getByRole("heading", { name: "Vibe Coder" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Silver Consistency" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The Steady Builder" })).toBeVisible();
 });
 
 test("story follows the visible mobile viewport as browser controls move", async ({ page, isMobile }) => {
@@ -467,7 +477,7 @@ test("slide backgrounds stay still as the story advances", async ({ page }) => {
   expect(await backdrop.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
 });
 
-test("recap follows the requested order and both top-three stacks can be dismissed", async ({ page, isMobile }) => {
+test("recap follows the requested order with interactive projects and a language pie chart", async ({ page, isMobile }) => {
   const wrap = fixture("builder");
   wrap.activity = {
     activeDays: 8, activeWeeks: 3, repositories: 25,
@@ -487,17 +497,17 @@ test("recap follows the requested order and both top-three stacks can be dismiss
     additional: [
       { title: "Commit Spammer", proof: "You authored more than 100 observed commits in each of 2 repositories." },
       { title: "The Collaborator", proof: "You reviewed work on several days." },
+      { title: "Midnight Menace", proof: "You often committed at night." },
+      { title: "The Steady Builder", proof: "Silver consistency across 16 observed active weeks." },
     ],
-    bonus: { title: "Night Owl", proof: "You often committed at night." },
-    tier: { title: "Silver Consistency", proof: "Your contribution record earned this." },
   };
   await fulfill(page, wrap);
   await page.goto("/");
   await submit(page, wrap.username);
   await expect(scene(page)).toHaveAttribute("aria-valuemax", "12");
-  const badges = page.getByRole("list", { name: "Earned badges" });
-  await expect(badges.getByRole("heading")).toHaveText([
-    "Vibe Coder", "Commit Spammer", "The Collaborator", "Night Owl", "Silver Consistency",
+  const archetypes = page.getByRole("list", { name: "Developer archetypes" });
+  await expect(archetypes.getByRole("heading")).toHaveText([
+    "Vibe Coder", "Commit Spammer", "The Collaborator", "Midnight Menace", "The Steady Builder",
   ]);
   for (const [index, [title, data]] of [
     ["Your first observed commit.", { link: "View commit on GitHub", url: wrap.activity.firstCommit.url }],
@@ -505,13 +515,17 @@ test("recap follows the requested order and both top-three stacks can be dismiss
     ["Projects you started.", { count: 2 }],
     ["Your top projects.", { cards: ["meera-builds/campus-map", "example/docs", "example/status-dashboard"] }],
     ["Languages you used.", { count: 6 }],
-    ["Your top languages.", { cards: ["TypeScript", "JavaScript", "HTML"] }],
+    ["Your top languages.", { languages: ["TypeScript47.62%", "JavaScript42.86%", "HTML9.52%"] }],
     ["Your merged pull requests.", { count: 3 }],
   ].entries()) {
     await go(page, index + 2);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     if (data.link) await expect(page.getByRole("link", { name: new RegExp(data.link) })).toHaveAttribute("href", data.url);
     if (data.count) await expect(page.locator("[data-chapter] strong > [aria-hidden=true]")).toHaveText(String(data.count));
+    if (data.languages) {
+      const legend = page.getByRole("list", { name: "Languages by share of repositories shown" });
+      await expect(legend.getByRole("listitem")).toHaveText(data.languages);
+    }
     if (data.cards) {
       const stack = page.getByRole("button", { name: /^Rank / });
       for (const [rank, name] of data.cards.entries()) {

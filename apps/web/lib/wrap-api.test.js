@@ -26,6 +26,13 @@ describe("fetchWrap", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("passes the local time zone to the recap API", async () => {
+    await run((url) => {
+      expect(new URL(url).searchParams.get("tz")).toBe("Asia/Kolkata");
+      return json(builder)();
+    }, { recap: true, timeZone: "Asia/Kolkata" });
+  });
+
   it("accepts complete and partial wraps", async () => {
     expect(await run(json(builder))).toEqual({ ok: true, wrap: builder });
     expect((await run(json(partial))).wrap.coverage.state).toBe("partial");
