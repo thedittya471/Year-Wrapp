@@ -29,15 +29,15 @@ export const CARDS = {
 export const QUIET = {
   "quiet-window": { title: "The Quiet Window",
     text: (year) => `We could only see part of your ${year} on GitHub. Some activity may be private or couldn't be checked, so we won't guess what's missing.`,
-    proof: ({ connected }) => connected ? "This recap shows the activity we could verify." : "Only public activity we could check is shown." },
+    proof: () => "Only public activity we could check is shown." },
   "episode-zero": { title: "Episode Zero",
-    text: (year, { connected }) => `Your GitHub story starts here. Your account is new in ${year}, so there's no ${connected ? "" : "public "}activity yet.`,
+    text: (year) => `Your GitHub story starts here. Your account is new in ${year}, so there's no public activity yet.`,
     proof: () => "A brand-new account: the first episode is yet to come." },
   "last-save-found": { title: "Last Save Found",
-    text: (year, p) => `No ${p.connected ? "" : "public "}changes in ${year}, but an older project is still saved: ${name(p.repo)}, created ${p.dates[0].slice(0, 4)}.`,
+    text: (year, p) => `No public changes in ${year}, but an older project is still saved: ${name(p.repo)}, created ${p.dates[0].slice(0, 4)}.`,
     proof: (p) => `${name(p.repo)} is still on GitHub, ready to reopen.` },
 };
-export const NEUTRAL_TEXT = (year, connected) => `No ${connected ? "" : "public "}activity found for ${year}. Pick a project and open the first page whenever you're ready.`;
+export const NEUTRAL_TEXT = (year) => `No public activity found for ${year}. Pick a project and open the first page whenever you're ready.`;
 
 export const ITEM_TEXT = {
   repo_created: (i) => `${day(i.at)}: you created ${name(i.repo)}.`,

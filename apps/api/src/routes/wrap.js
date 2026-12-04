@@ -23,7 +23,7 @@ export function wrapRouter({ config, clock, getWrap, limiters }) {
       const timeZone = parseTimeZone(req.query.tz);
       if (timeZone === false) return send(res, 400, { code: "INVALID_TIMEZONE", message: "Choose a valid time zone." });
       const now = new Date(clock());
-      const out = await getWrap({ timeZone, username, year, window: computeWindow(year, now), viewedAt: now.toISOString(), releasedYears: config.releasedYears });
+      const out = await getWrap({ recap: req.query.view === "recap", timeZone, username, year, window: computeWindow(year, now), viewedAt: now.toISOString(), releasedYears: config.releasedYears });
       return out.status === 200 ? res.json(out.body) : send(res, out.status, out.body.error);
     } catch (err) {
       next(err);

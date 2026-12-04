@@ -6,6 +6,7 @@ import BlurText from "./reactbits/BlurText.jsx";
 import CardSwap from "./reactbits/CardSwap.jsx";
 import CountUp from "./reactbits/CountUp.jsx";
 import SpotlightCard from "./reactbits/SpotlightCard.jsx";
+import { formatPercent } from "../lib/story-slides.js";
 import styles from "./StoryPlayer.module.css";
 
 const ARRIVAL = [0.22, 1, 0.36, 1];
@@ -94,6 +95,9 @@ function BadgeReveal({ badge: { title, kind, proof }, reduced }) {
 export default function WrapStats({ scene, reduced }) {
   return (
     <div className={styles.statScene} data-stat={scene.id}>
+      {scene.avatarUrl && (
+        <img className={styles.profileAvatar} src={scene.avatarUrl} width="160" height="160" alt="" referrerPolicy="no-referrer" />
+      )}
       <h3 className={styles.statHeadline}>
         <BlurText
           key={scene.id}
@@ -106,6 +110,21 @@ export default function WrapStats({ scene, reduced }) {
           stepDuration={0.2}
         />
       </h3>
+      {scene.highlight && <p className={styles.statHighlight}>{scene.highlight}</p>}
+      {scene.languageShares && (
+        scene.languageShares.length ? (
+          <ul className={styles.languageShares} aria-label="Languages by share of code bytes" role="list">
+            {scene.languageShares.map(({ name, percent }) => (
+              <li key={name}>
+                <span>{name}</span><span>{formatPercent(percent)}</span>
+                <span className={styles.languageTrack} aria-hidden="true">
+                  <i style={{ width: `${percent}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className={styles.caption}>GitHub reported no language data for these repositories.</p>
+      )}
       {scene.badges && (
         <ul className={styles.badgeList} aria-label="Earned badges" role="list">
           {scene.badges.map((badge) => (

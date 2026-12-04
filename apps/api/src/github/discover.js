@@ -47,16 +47,14 @@ function fromGraphql(r, checkedAt) {
     defaultBranch: r.defaultBranchRef?.name ?? null, license: license(r.licenseInfo?.spdxId), licenseCheckedAt: checkedAt, createdAt: r.createdAt, language: r.primaryLanguage?.name ?? null };
 }
 
-export function repoFromRest(r, checkedAt, connected = false) {
-  if (connected) {
-    if (r.visibility !== "internal" && (r.private !== true || (r.visibility && r.visibility !== "private"))) return null;
-  } else if (r.private !== false || (r.visibility && r.visibility !== "public")) return null;
-  return { id: r.node_id, ownerId: r.owner.node_id, fullName: r.full_name, url: r.html_url, visibility: connected ? r.visibility ?? "private" : "public", fork: r.fork,
+function repoFromRest(r, checkedAt) {
+  if (r.private !== false || (r.visibility && r.visibility !== "public")) return null;
+  return { id: r.node_id, ownerId: r.owner.node_id, fullName: r.full_name, url: r.html_url, visibility: "public", fork: r.fork,
     defaultBranch: r.default_branch ?? null, license: license(r.license?.spdx_id), licenseCheckedAt: checkedAt, createdAt: r.created_at, pushedAt: r.pushed_at, language: r.language ?? null };
 }
 
 /** session = github client lookup(). Returns { profile, restricted, repos, candidates, ownedRepoIds, coverage }. */
-export async function discover(session, { username, window, now = () => new Date(), fullScan = false }) {
+export async function discover(session, { username, window, now = () => new Date() }) {
   const checkedAt = now().toISOString();
   const { data, errors } = await session.graphql(PROFILE_QUERY, { login: username, from: window.start, to: window.empty ? window.end : new Date(Date.parse(window.end) - 1000).toISOString() });
   const owner = data.repositoryOwner;
@@ -72,7 +70,6 @@ export async function discover(session, { username, window, now = () => new Date
 
   // Discovery source
   const cc = owner.contributionsCollection;
-  if (fullScan && (!cc || errors.length)) throw new GithubError("unavailable", { reason: "github_contribution_discovery" });
   const candidates = { commits: [], pullRequests: [], issues: [], reviews: [] };
   const reasons = errors.length ? ["graphql_errors"] : [];
   if (!cc) {
@@ -81,12 +78,10 @@ export async function discover(session, { username, window, now = () => new Date
     for (const [field, key] of Object.entries(GROUPS)) {
       const groups = cc[field];
       if (!Array.isArray(groups)) {
-        if (fullScan) throw new GithubError("bad_response", { reason: "github_contribution_discovery" });
         reasons.push("graphql_errors");
         continue;
       }
       if (groups.length >= CAP) reasons.push("grouped_repo_cap");
-      if (fullScan && groups.length >= CAP) throw new GithubError("budget", { reason: "contribution_repository_limit" });
       for (const g of groups) {
         const repo = fromGraphql(g.repository, checkedAt);
         if (!repo) continue;
@@ -112,7 +107,7 @@ export async function discover(session, { username, window, now = () => new Date
     coverage.push(out.complete ? { source: "owned_repos", state: "complete" } : { source: "owned_repos", state: "incomplete", reason: out.reason });
   } catch (err) {
     if (!(err instanceof GithubError)) throw err;
-    if (["auth", "rate_limited"].includes(err.kind) || (fullScan && !["forbidden", "not_found"].includes(err.kind))) throw err; // shared failure: do not pretend, surface it
+    if (["auth", "rate_limited"].includes(err.kind)) throw err; // shared failure: do not pretend, surface it
     coverage.push({ source: "owned_repos", state: "unknown", reason: err.reason ?? err.kind });
   }
 

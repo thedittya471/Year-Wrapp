@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import YearComparison from "./YearComparison.jsx";
 import TiltedCard from "./reactbits/TiltedCard.jsx";
+import { contributionPeaks, formatPercent, languageBreakdown } from "../lib/story-slides.js";
 import styles from "./StoryPlayer.module.css";
 
 const TITLES = {
@@ -21,6 +23,8 @@ const CARD_DEFS = [
   { id: "moments", heading: "Your Top Moments", accent: "#a1a2f7", swirl: ["#a1a2f7", "#71e6d8", "#d9f875", "#ff785c"] },
   { id: "year", heading: "Your Year in Code", accent: "#ff785c", swirl: ["#ff785c", "#f5ce6b", "#71e6d8", "#a1a2f7"] },
 ];
+
+const SUMMARY_CARDS = [{ ...CARD_DEFS[0], heading: "Your GitHub Wrap" }];
 
 const MONTH = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" });
 
@@ -94,8 +98,19 @@ function drawFooter(ctx, { username, year, accent, note, demo }) {
   ctx.fillText(demo ? "DEMO · SAMPLE ACTIVITY" : note.toUpperCase(), 34, 944, 472);
 }
 
+function summaryRows(summary) {
+  const { month, weekday } = contributionPeaks(summary);
+  return [
+    ["Contributions", summary.contributions.toLocaleString("en-US")],
+    ["Longest streak", `${summary.streak} ${summary.streak === 1 ? "day" : "days"}`],
+    ["Public repo stars", summary.stars.toLocaleString("en-US")],
+    ["Busiest month", month.names.join(" / ") || "—"],
+    ["Busiest weekday", weekday.names.join(" / ") || "—"],
+  ];
+}
+
 function renderPoster(cardDef, data, onBlob) {
-  const { username, year, title, facts, languages, topRepos, monthly, note, demo } = data;
+  const { username, year, title, facts, languages, topRepos, monthly, note, demo, summary } = data;
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1920;
@@ -124,7 +139,24 @@ function renderPoster(cardDef, data, onBlob) {
   ctx.fillRect(0, 0, 540, 960);
   drawThermalTop(ctx, cardDef.swirl);
 
-  if (cardDef.id === "self") {
+  if (summary) {
+    tile(32, 92, 476, 200, ground, 22);
+    write(`GitHub Wrap ${year}`, 51, 148, "750 26px system-ui", accent, 438);
+    write(summary.name, 51, 213, "850 48px system-ui", ink, 438);
+    write(`@${username}`, 51, 255, "600 22px system-ui", muted, 438);
+    for (const [index, [label, value]] of summaryRows(summary).entries()) {
+      const x = index % 2 === 0 ? 38 : 282;
+      const y = 360 + Math.floor(index / 2) * 88;
+      write(label, x, y, "650 17px system-ui", accent, 216);
+      write(value, x, y + 38, "800 32px system-ui", ink, 216);
+    }
+    write("Top languages", 38, 638, "650 17px system-ui", accent);
+    languageBreakdown(summary).forEach(({ name, percent }, index) => {
+      const y = 670 + index * 31;
+      write(name, 38, y, "750 20px system-ui", ink, 365);
+      write(formatPercent(percent), 430, y, "700 17px monospace", accent, 72);
+    });
+  } else if (cardDef.id === "self") {
     ctx.fillStyle = "#ff785c";
     ctx.beginPath();
     ctx.arc(270, 198, 128, 0, Math.PI * 2);
@@ -216,10 +248,12 @@ function renderPoster(cardDef, data, onBlob) {
   canvas.toBlob(onBlob, "image/png");
 }
 
-export default function ShareCard({ wrap, demo, connected = false }) {
+export default function ShareCard({ wrap, demo }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [rendered, setRendered] = useState({});
   const [message, setMessage] = useState("");
+  const summary = wrap.summary;
+  const cardDefs = summary ? SUMMARY_CARDS : CARD_DEFS;
   const card = wrap.cards.find(({ id }) => id === wrap.defaultCardId);
   const archetype = wrap.archetypes?.main?.title;
   const title = archetype ?? TITLES[card?.id] ??
@@ -238,17 +272,17 @@ export default function ShareCard({ wrap, demo, connected = false }) {
   }, [activity]);
   const languages = useMemo(() => (activity?.languages ?? []).filter(({ repositories }) => repositories > 0).slice(0, 5), [activity]);
   const topRepos = useMemo(() => (activity?.topRepos ?? []).slice(0, 5), [activity]);
-  const note = connected ? "Public and private activity" : wrap.coverage.state === "partial" ? "Partial public coverage" :
+  const note = summary ? (summary.calendarSource === "public" ? "GitHub profile activity and public repos" : "GitHub API activity and public repos") : wrap.coverage.state === "partial" ? "Partial public coverage" :
     facts.length ? "Observed public GitHub activity" : "GitHub year in review";
 
   useEffect(() => {
     let cancelled = false;
     const urls = [];
     try {
-      for (const cardDef of CARD_DEFS) {
+      for (const cardDef of cardDefs) {
         const suffix = cardDef.id === "self" ? "" : `-${cardDef.id}`;
         const filename = `${wrap.username}-github-wrap-${wrap.year}${suffix}.png`;
-        renderPoster(cardDef, { username: wrap.username, year: wrap.year, title, facts, languages, topRepos, monthly, note, demo }, (blob) => {
+        renderPoster(cardDef, { username: wrap.username, year: wrap.year, title, facts, languages, topRepos, monthly, note, demo, summary }, (blob) => {
           if (cancelled) return;
           if (!blob) {
             setMessage("The card image couldn’t be created. Reopen this scene to try again.");
@@ -270,22 +304,29 @@ export default function ShareCard({ wrap, demo, connected = false }) {
       cancelled = true;
       for (const url of urls) URL.revokeObjectURL(url);
     };
-  }, [wrap.username, wrap.year, title, facts, languages, topRepos, monthly, note, demo]);
+  }, [wrap.username, wrap.year, title, facts, languages, topRepos, monthly, note, demo, cardDefs, summary]);
 
-  const activeDef = CARD_DEFS[activeIndex];
+  const activeDef = cardDefs[activeIndex];
   const activeImage = rendered[activeDef.id];
 
   async function share() {
     if (!activeImage) return;
     try {
       setMessage("");
-      await navigator.share({ files: [activeImage.file] });
+      if (activeImage.canShare) await navigator.share({ files: [activeImage.file] });
+      else {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": activeImage.file })]);
+        setMessage("Card image copied.");
+      }
     } catch (error) {
       if (error.name !== "AbortError") setMessage("Sharing didn’t open. Download the PNG and upload it from your device.");
     }
   }
 
-  const description = [`@${wrap.username}, ${wrap.year}`, title,
+  const description = summary ? [
+    `@${wrap.username}, ${wrap.year}`, ...summaryRows(summary).map(([label, value]) => `${label} ${value}`),
+    ...languageBreakdown(summary).map(({ name, percent }) => `${name} ${formatPercent(percent)}`),
+  ].join(". ") : [`@${wrap.username}, ${wrap.year}`, title,
     ...facts.map(([value, label]) => `${value.toLocaleString("en-US")} ${label.toLowerCase()}`),
     ...languages.slice(0, 3).map(({ name, repositories }) => `${name}, primary in ${repositories} ${repositories === 1 ? "repo" : "repos"}`),
     monthly?.summary, demo ? "Demo sample activity" : note].filter(Boolean).join(". ");
@@ -294,7 +335,7 @@ export default function ShareCard({ wrap, demo, connected = false }) {
     <figure className={styles.shareCard} aria-label="Your share card">
       <h4 className={styles.shareTitle} style={{ color: activeDef.accent }}>{activeDef.heading}</h4>
       <div className={styles.shareCarousel}>
-        {CARD_DEFS.map((cardDef, idx) => {
+        {cardDefs.map((cardDef, idx) => {
           const item = rendered[cardDef.id];
           const offset = idx - activeIndex;
           const isCurrent = offset === 0;
@@ -337,8 +378,8 @@ export default function ShareCard({ wrap, demo, connected = false }) {
           );
         })}
       </div>
-      <div className={styles.shareDots} role="tablist" aria-label="Choose a share card">
-        {CARD_DEFS.map((cardDef, idx) => (
+      {!summary && <div className={styles.shareDots} role="tablist" aria-label="Choose a share card">
+        {cardDefs.map((cardDef, idx) => (
           <button
             key={cardDef.id}
             type="button"
@@ -350,10 +391,13 @@ export default function ShareCard({ wrap, demo, connected = false }) {
             onClick={() => setActiveIndex(idx)}
           />
         ))}
-      </div>
+      </div>}
       <figcaption className={styles.shareActions}>
         {activeImage?.canShare && <button type="button" onClick={share}>Share card</button>}
+        {summary && activeImage && !activeImage.canShare && navigator.clipboard?.write && typeof ClipboardItem !== "undefined" &&
+          <button type="button" onClick={share}>Copy card image</button>}
         {activeImage && <a href={activeImage.url} download={activeImage.filename}>Download PNG</a>}
+        {summary?.previousCalendar !== undefined && <YearComparison wrap={wrap} />}
         {message && <p role="status">{message}</p>}
       </figcaption>
     </figure>

@@ -99,7 +99,7 @@ function ReceiptLink({ receipt }) {
   );
 }
 
-export default function StoryPlayer({ wrap, header, demo, connected = false, shareWrap = wrap }) {
+export default function StoryPlayer({ wrap, header, demo }) {
   const [{ index, beat, direction, nav }, setPosition] = useState({ index: 0, beat: 0, direction: 1, nav: 0 });
   const touch = useRef(null);
   const stage = useRef(null);
@@ -115,7 +115,7 @@ export default function StoryPlayer({ wrap, header, demo, connected = false, sha
   const trailX = useTransform(tiltX, (value) => value * -.55);
   const trailY = useTransform(tiltY, (value) => value * -.55);
   const textX = useTransform(tiltX, (value) => value * .22);
-  const slides = useMemo(() => styleStory(storySlides(wrap, connected), wrap.username, wrap.year), [wrap, connected]);
+  const slides = useMemo(() => styleStory(storySlides(wrap), wrap.username, wrap.year), [wrap]);
   const last = slides.length - 1;
   const scene = slides[index];
   const art = artOf(scene);
@@ -179,10 +179,7 @@ export default function StoryPlayer({ wrap, header, demo, connected = false, sha
       GitHub evidence · {evidence.map((receipt, n) => <span key={receipt.id}>{n > 0 && " · "}<ReceiptLink receipt={receipt} /></span>)}
     </p>}
   </div>;
-  const finale = (connected ? wrap : shareWrap)
-    ? <ShareCard wrap={connected ? wrap : shareWrap} demo={demo} connected={connected} />
-    : <WrapStats scene={{ text: "Your wrap is ready.", caption: "The public share card is temporarily unavailable." }} reduced={reduced} />;
-  const sceneBody = index === last ? finale
+  const sceneBody = index === last ? <ShareCard wrap={wrap} demo={demo} />
     : scene.stat ? <WrapStats scene={scene} reduced={reduced} />
     : scene.octoberRun ? <OctoberChapter scene={scene} year={wrap.year} beat={beat} reduced={reduced} />
       : art ? <div className={styles.heroCopy}>{content}</div>

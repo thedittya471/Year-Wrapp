@@ -74,6 +74,25 @@ export function validateWrap(w) {
     errors.push("coverage needs state (complete|partial) and label");
   }
   if (!isStr(w.route)) errors.push("route required");
+  if (w.summary !== undefined) {
+    const s = w.summary;
+    const count = (value) => Number.isSafeInteger(value) && value >= 0;
+    const counts = (values, length) => Array.isArray(values) && values.length === length && values.every(count);
+    const calendar = (value) => isObj(value) && [value.contributions, value.streak].every(count) &&
+      counts(value.months, 12) && counts(value.weekdays, 7) &&
+      (value.activeDays === undefined || (count(value.activeDays) && value.activeDays >= value.streak && value.activeDays <= 366));
+    const percent = (value) => Number.isFinite(value) && value >= 0 && value <= 100;
+    if (!isObj(s) || !isStr(s.name) || !isStr(s.avatarUrl) || !isHttpsUrl(s.avatarUrl) ||
+        !calendar(s) || !count(s.stars) ||
+        (s.streak > 0 ? !isDate(s.streakStart) || !isDate(s.streakEnd) : s.streakStart !== null || s.streakEnd !== null) ||
+        !["public", "api"].includes(s.calendarSource) || !percent(s.otherPercent) ||
+        (s.previousCalendar !== undefined && (!count(s.activeDays) ||
+          (s.previousCalendar !== null && (!calendar(s.previousCalendar) || !count(s.previousCalendar.activeDays))))) ||
+        !Array.isArray(s.languages) || s.languages.length > 5 ||
+        !s.languages.every((language) => isObj(language) && isStr(language.name) && percent(language.percent))) {
+      errors.push("invalid recap summary");
+    }
+  }
   if (w.activity !== undefined) {
     const a = w.activity;
     const count = (value) => Number.isSafeInteger(value) && value >= 0;

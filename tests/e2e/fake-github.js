@@ -17,6 +17,13 @@ const demoDates = {
 };
 export const demoDateFor = (username) => `${demoDates[username] ?? "2026-11-28"}T12:00:00Z`;
 
+function summaryDays(year, login) {
+  if (login.startsWith("quiet-")) return [];
+  if (year === "2025") return [["2025-11-02", 2], ["2025-11-03", 1], ["2025-12-31", 1]];
+  return [[`${year}-09-09`, 3], [`${year}-09-10`, 2], [`${year}-09-11`, 1],
+    [`${year}-09-16`, 4], [`${year}-10-08`, 1], [`${year}-12-31`, 100]];
+}
+
 export function createFakeGithub(state = { outage: false }, demoDate = "") {
   let lastLogin = "meera-builds"; // requests such as a PR detail carry no login: assume the one looked up just before
   const loginOf = (u, init) => {
@@ -30,6 +37,22 @@ export function createFakeGithub(state = { outage: false }, demoDate = "") {
 
   async function fetch(url, init = {}) {
     const u = new URL(url);
+    if (u.origin === "https://github.com") {
+      if (init.headers.authorization) throw new Error("Public calendar must not receive the API token");
+      const login = u.pathname.split("/")[2];
+      const from = u.searchParams.get("from");
+      const to = u.searchParams.get("to");
+      if (login.startsWith("fallback-")) return new Response("<html>Calendar unavailable</html>");
+      const counts = new Map(summaryDays(from.slice(0, 4), login));
+      const cells = [];
+      for (let at = Date.parse(from); at <= Date.parse(to); at += 86_400_000) {
+        const date = new Date(at).toISOString().slice(0, 10);
+        const value = counts.get(date) ?? 0;
+        const id = `contribution-day-component-${date}`;
+        cells.push(`<td data-date="${date}" id="${id}"></td><tool-tip for="${id}">${value || "No"} contribution${value === 1 ? "" : "s"} on day.</tool-tip>`);
+      }
+      return new Response(cells.join(""));
+    }
     const login = loginOf(u, init) ?? lastLogin;
     lastLogin = login;
     const id = `U_${login}`;
@@ -52,6 +75,38 @@ export function createFakeGithub(state = { outage: false }, demoDate = "") {
       if (plain) return status(500);
       if (login.startsWith("ghost")) return json({ data: { repositoryOwner: null } });
       if (login.startsWith("acme")) return json({ data: { repositoryOwner: { __typename: "Organization", id: "O_1", login, url: "u" } } });
+      const { query, variables } = JSON.parse(init.body);
+      if (query.includes("query WrapLanguages")) {
+        if (variables.after !== "languages-next") throw new Error("Unexpected language cursor");
+        return json({ data: { node: { isPrivate: false, languages: {
+          edges: [{ node: { name: "Ruby" }, size: 5 }],
+          pageInfo: { hasNextPage: false },
+        } } } });
+      }
+      if (query.includes("query WrapRecap")) {
+        const { from, after, calendar } = variables;
+        const year = from.slice(0, 4);
+        const end = variables.to.slice(0, 10);
+        const contributionDays = summaryDays(year, login)
+          .filter(([date]) => date <= end)
+          .map(([date, contributionCount]) => ({ date, contributionCount }));
+        const edges = Object.entries({ TypeScript: 50, JavaScript: 15, HTML: 10, CSS: 8, Shell: 7 })
+          .map(([name, size]) => ({ node: { name }, size }));
+        return json({ data: { repositoryOwner: {
+          __typename: "User", id, login, name: "Meera Builds", avatarUrl: "https://avatars.githubusercontent.com/u/1?v=4",
+          createdAt: "2024-01-01T00:00:00Z",
+          ...(calendar && { contributionsCollection: { contributionCalendar: { weeks: [{ contributionDays: contributionDays.slice(0, 2) }] } } }),
+          repositories: {
+            nodes: after
+              ? [
+                  { id: "second-repo", isFork: false, stargazerCount: 9, languages: { edges: [{ node: { name: "Python" }, size: 5 }], pageInfo: { hasNextPage: false } } },
+                  { id: "fork", isFork: true, stargazerCount: 4, languages: { edges: [{ node: { name: "Java" }, size: 1000 }], pageInfo: { hasNextPage: false } } },
+                ]
+              : [{ id: "first-repo", isFork: false, stargazerCount: 23, languages: { edges, pageInfo: { hasNextPage: true, endCursor: "languages-next" } } }],
+            pageInfo: { hasNextPage: !after, endCursor: after ? null : "repos-next" },
+          },
+        } } });
+      }
       const data = personalize(sample("profile"), login);
       if (["one-commit", "meera-builds"].includes(login)) {
         const [project] = data.repositoryOwner.contributionsCollection.commitContributionsByRepository;

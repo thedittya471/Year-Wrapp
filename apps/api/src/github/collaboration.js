@@ -8,7 +8,6 @@ const inWindow = (w, iso) => iso >= w.start && iso < w.end;
 const iso = (s) => new Date(s).toISOString();
 const isPublic = (repo) => repo?.private === false && (!repo.visibility || repo.visibility === "public");
 const searchRepoName = (item) => item.repository_url ? new URL(item.repository_url).pathname.split("/").slice(2).join("/") : "";
-const pullPath = (repo, number) => `/repos/${repo.fullName.split("/").map(encodeURIComponent).join("/")}/pulls/${number}`;
 
 /** External = base repo owned by someone else. openSource needs a public repo AND an approved SPDX ID. */
 export function classifyRepo(repo, profile) {
@@ -27,7 +26,7 @@ const repoRecord = (r, checkedAt) => ({
  * Returns { artifacts, activities, repos, coverage }. A PR artifact can carry two differently dated activities;
  * its activity subject is always the author, never the merger.
  */
-export async function collectCollaboration(session, { profile, window, repos = [], now = () => new Date(), maxPrs = MAX_PRS, maxReviewPrs = MAX_REVIEW_PRS, connected = false, fullScan = false }) {
+export async function collectCollaboration(session, { profile, window, repos = [], now = () => new Date(), maxPrs = MAX_PRS, maxReviewPrs = MAX_REVIEW_PRS }) {
   const checkedAt = now().toISOString();
   const artifacts = new Map();
   const activities = new Map(); // key: artifact + kind
@@ -45,8 +44,7 @@ export async function collectCollaboration(session, { profile, window, repos = [
     try {
       return await fn();
     } catch (err) {
-      if (!(err instanceof GithubError) || ["auth", "rate_limited"].includes(err.kind) ||
-          (fullScan && !["forbidden", "not_found"].includes(err.kind))) throw err;
+      if (!(err instanceof GithubError) || ["auth", "rate_limited"].includes(err.kind)) throw err;
       note(err.reason, what);
     }
   }
@@ -54,28 +52,25 @@ export async function collectCollaboration(session, { profile, window, repos = [
   const range = `${window.start}..${new Date(Date.parse(window.end) - 1000).toISOString().replace(".000Z", "Z")}`;
   async function search(what, q) {
     let incomplete = false;
-    const out = await session.restPaged("/search/issues", { q: connected ? `${q.replace("is:pr", "is:pull-request")} -is:public` : `${q} is:public`, per_page: 100 }, {
+    const out = await session.restPaged("/search/issues", { q: `${q} is:public`, per_page: 100 }, {
       pick: (b) => {
         if (b.incomplete_results) incomplete = true;
-        if (fullScan && b.total_count > 1000) throw new GithubError("budget", { reason: "search_result_limit" });
         return b.items ?? [];
       } });
-    if (connected && out.reason === "auth") throw new GithubError("auth");
     if (!out.complete) note(out.reason, what);
-    if (incomplete && fullScan) throw new GithubError("unavailable", { reason: "search_incomplete" });
     if (incomplete) note("search_incomplete", what);
-    return connected ? out.items.filter((item) => byName.has(searchRepoName(item).toLowerCase())) : out.items;
+    return out.items;
   }
 
   async function repoFor(item) {
     const name = searchRepoName(item);
     const known = byName.get(name.toLowerCase());
-    if (known || connected) return known;
+    if (known) return known;
     const raw = await session.rest(`/repos/${name.split("/").map(encodeURIComponent).join("/")}`);
     return isPublic(raw) ? addRepo(repoRecord(raw, checkedAt)) : null;
   }
 
-  if (!window.empty && (!connected || repos.length)) {
+  if (!window.empty) {
     // PRs: opened and merged are separate searches, merged by artifact ID.
     const hits = new Map();
     for (const [what, q] of [["prs_opened", `author:${profile.login} is:pr created:${range}`], ["prs_merged", `author:${profile.login} is:pr is:merged merged:${range}`]]) {
@@ -89,24 +84,19 @@ export async function collectCollaboration(session, { profile, window, repos = [
         const known = item.repository_url && byName.get(searchRepoName(item).toLowerCase());
         let pr = item;
         let base = known;
-        if ((known?.visibility === "public" || (connected && known)) && item.created_at && Object.hasOwn(item.pull_request, "merged_at") && typeof item.draft === "boolean") {
+        if (known?.visibility === "public" && item.created_at && Object.hasOwn(item.pull_request, "merged_at") && typeof item.draft === "boolean") {
           if (item.user?.node_id !== profile.id) return;
           pr = { ...item, merged_at: item.pull_request.merged_at };
         } else {
-          if (connected && (!known || !Number.isSafeInteger(item.number))) return;
           try {
-            pr = await session.rest(connected ? pullPath(known, item.number) : new URL(item.pull_request.url).pathname);
+            pr = await session.rest(new URL(item.pull_request.url).pathname);
           } catch (err) {
             if (err instanceof GithubError && ["not_found", "forbidden"].includes(err.kind)) return note("inaccessible_details", "pr_detail");
             throw err;
           }
           if (pr.user?.node_id !== profile.id) return;
-          if (connected) {
-            if (pr.base?.repo?.node_id !== known.id || !(pr.base.repo.private === true || pr.base.repo.visibility === "internal")) return;
-          } else {
-            if (!isPublic(pr.base?.repo)) return;
-            base = addRepo(repoRecord(pr.base.repo, checkedAt));
-          }
+          if (!isPublic(pr.base?.repo)) return;
+          base = addRepo(repoRecord(pr.base.repo, checkedAt));
         }
         const id = pr.node_id;
         artifacts.set(id, { id, kind: "pr", repoId: base.id, actorId: profile.id, url: pr.html_url, title: pr.title,
@@ -135,10 +125,9 @@ export async function collectCollaboration(session, { profile, window, repos = [
     for (const item of reviewed.slice(0, maxReviewPrs)) {
       await step("review_detail", async () => {
         const repo = await repoFor(item);
-        if (!repo || (connected && !Number.isSafeInteger(item.number))) return;
-        const path = connected ? pullPath(repo, item.number) : new URL(item.pull_request.url).pathname;
+        if (!repo) return;
+        const path = new URL(item.pull_request.url).pathname;
         const out = await session.restPaged(`${path}/reviews`, { per_page: 100 });
-        if (connected && out.reason === "auth") throw new GithubError("auth");
         if (!out.complete) note(out.reason, "review_detail");
         for (const rv of out.items) {
           if (rv.user?.node_id !== profile.id || rv.state === "PENDING" || !rv.submitted_at) continue;
@@ -152,7 +141,7 @@ export async function collectCollaboration(session, { profile, window, repos = [
   }
 
   const sorted = [...activities.values()].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.artifactId.localeCompare(b.artifactId) || a.kind.localeCompare(b.kind));
-  const coverage = [{ source: "collaboration", scope: connected ? "connected PRs, issues, and reviews" : "public PRs, issues, and reviews",
+  const coverage = [{ source: "collaboration", scope: "public PRs, issues, and reviews",
     ...(problems.length ? { state: "incomplete", reason: [...new Set(problems.map((p) => p.reason))].join(",") } : { state: "complete" }) }];
   return { artifacts: [...artifacts.values()], activities: sorted, repos: [...repoMap.values()], coverage };
 }

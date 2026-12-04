@@ -130,13 +130,13 @@ function quietStory(snapshot, month) {
   const { profile, window } = snapshot;
   const uncertain = snapshot.restricted || snapshot.coverage.some((c) => c.state !== "complete");
   let id = null;
-  let params = { connected: snapshot.connected };
+  let params = {};
   if (uncertain) id = "quiet-window";
   else if (profile.createdAt >= window.start) id = "episode-zero";
   else if (snapshot.origins.length) {
     const o = [...snapshot.origins].sort((a, b) => cmp(b.occurredAt, a.occurredAt) || cmp(a.artifactId, b.artifactId))[0];
     const repo = snapshot.repos.find((r) => r.id === o.repoId);
-    if (repo) { id = "last-save-found"; params = { ...params, repo, dates: [o.occurredAt], artifact: o.artifact }; }
+    if (repo) { id = "last-save-found"; params = { repo, dates: [o.occurredAt], artifact: o.artifact }; }
   }
   const freshStart = month === "01" || month === "02";
   const yearEnd = month === "11" || month === "12";
@@ -144,7 +144,7 @@ function quietStory(snapshot, month) {
   if (!id) {
     const text = empty && freshStart ? "Bro, the spider’s already clocked in. This year’s yours if you lock in."
       : empty && yearEnd ? "Brooo, the spider got promoted. Next year’s still yours, baccha."
-      : NEUTRAL_TEXT(year, snapshot.connected);
+      : NEUTRAL_TEXT(year);
     return { route: "quiet", defaultCardId: null, cards: [], receipts: [], scenes: [{ id: "s1", visual: "desk", text, receiptIds: [],
       ...(empty && { emptyWorkshop: true }), ...(empty && (freshStart || yearEnd) && { action: PROGRAMS[2] }) }] };
   }
@@ -219,14 +219,13 @@ export function selectStory(snapshot, viewedAt = snapshot.window.end) {
       octoberFacts.set(item.kind, (octoberFacts.get(item.kind) ?? 0) + 1);
     }
   }
-  const publicLabel = snapshot.connected ? "" : "public ";
   const counts = [
-    ["commit_authored", `${publicLabel}commit`, `${publicLabel}commits`],
+    ["commit_authored", "public commit", "public commits"],
     ["pr_opened", "PR opened", "PRs opened"],
     ["pr_merged", "authored PR merged", "authored PRs merged"],
     ["review_submitted", "review", "reviews"],
     ["issue_opened", "issue opened", "issues opened"],
-    ["repo_created", `${publicLabel}repo created`, `${publicLabel}repos created`],
+    ["repo_created", "public repo created", "public repos created"],
   ].flatMap(([kind, singular, plural]) => {
     const count = octoberFacts.get(kind);
     return count ? [`${count} ${count === 1 ? singular : plural}`] : [];
@@ -237,7 +236,7 @@ export function selectStory(snapshot, viewedAt = snapshot.window.end) {
   const hook = yearRecap ? {
     text: HOOK_PLAIN(year, partialYear),
     caption: activeDays.length > 1
-      ? `From ${day(activeDays[0])} to ${day(activeDays.at(-1))}. We found ${publicLabel}activity on ${activeDays.length} days.`
+      ? `From ${day(activeDays[0])} to ${day(activeDays.at(-1))}. We found public activity on ${activeDays.length} days.`
       : activeDays.length === 1 ? `Your story starts on ${day(activeDays[0])}.` : undefined,
   } : seasonal ? {
     text: "Brooo, October’s around the corner.",
@@ -246,7 +245,7 @@ export function selectStory(snapshot, viewedAt = snapshot.window.end) {
     programs: PROGRAMS,
   } : month === "11" && currentEdition && !counts.length && !snapshot.restricted && isComplete(snapshot) ? {
     text: "Brooo, pretty dry October for you.",
-    caption: `We found ${publicLabel}work elsewhere in your year, and no observed ${publicLabel}activity in October.`,
+    caption: `We found public work elsewhere in your year, and no observed public activity in October.`,
     octoberRun: { kind: "dry", days: [] },
     action: LFX,
   } : counts.length ? {
@@ -284,7 +283,7 @@ export function selectStory(snapshot, viewedAt = snapshot.window.end) {
       release_published: "Version one exists.",
     }[first.kind] ?? ITEM_TEXT[first.kind](first);
     beats.push({ at: first.at, visual: ITEM_VISUAL[first.kind], text, receiptIds: [rid.get(first.artifactId)],
-      caption: celebration && first.artifact.state !== "closed" ? `First ${publicLabel}upstream PR we found this year. ${title}` : title });
+      caption: celebration && first.artifact.state !== "closed" ? `First public upstream PR we found this year. ${title}` : title });
   }
   if (moment && !(moment.evidence[0].kind === "release_published" && evidence.includes(moment.evidence[0]))) {
     beats.push({ at: moment.at, ...moment.scene, receiptIds: moment.evidence.map((item) => rid.get(item.artifactId)) });
@@ -313,7 +312,7 @@ export function selectStory(snapshot, viewedAt = snapshot.window.end) {
       visual: "calendar",
       text: indexed.items.some((item) => item.at.startsWith(`${year}-11`) && external(item, indexed.profile) && osi(item))
         ? "Hmm, so were you addicted to open source or what?" : "Brooo, October was your month.",
-      caption: `${days.length} days with observed ${publicLabel}GitHub activity in October.`,
+      caption: `${days.length} days with observed public GitHub activity in October.`,
       octoberRun: { kind: "great", days },
       receiptIds: evidence.filter((item) => item.at.startsWith(`${year}-10`)).map((item) => rid.get(item.artifactId)),
       ...(personalOctober && { action: LFX }),

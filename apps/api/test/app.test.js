@@ -29,6 +29,10 @@ it("exposes a default HTTP handler for the Vercel Express entry point", async ()
   vi.stubEnv("FRONTEND_ORIGIN", origin);
   vi.stubEnv("GITHUB_TOKEN", "test-token");
   vi.stubEnv("RELEASED_YEARS", "2026");
+  vi.stubEnv("GITHUB_OAUTH_CLIENT_ID", "old-client");
+  vi.stubEnv("GITHUB_OAUTH_CLIENT_SECRET", "old-secret");
+  vi.stubEnv("GITHUB_OAUTH_CALLBACK_URL", "https://api.example.com/api/github/callback");
+  vi.stubEnv("WRAP_SESSION_KEY", "a".repeat(64));
   let server;
   try {
     server = await listen(createServer(appModule.default));
@@ -39,6 +43,12 @@ it("exposes a default HTTP handler for the Vercel Express entry point", async ()
     const wrap = await fetch(`${base}/api/wrap?username=%21`, { headers: { Origin: origin } });
     expect(wrap.status).toBe(400);
     expect(wrap.headers.get("access-control-allow-origin")).toBe(origin);
+    for (const path of ["/api/github/connect", "/api/github/callback", "/api/github/session", "/api/me/wrap"]) {
+      const retired = await fetch(base + path, { headers: { Origin: origin }, redirect: "manual" });
+      expect(retired.status, path).toBe(404);
+      expect(retired.headers.get("access-control-allow-credentials")).toBeNull();
+    }
+    expect((await fetch(base + "/api/github/disconnect", { method: "POST" })).status).toBe(404);
   } finally {
     if (server) await close(server);
     vi.unstubAllEnvs();

@@ -94,8 +94,7 @@ html {
   color: var(--color-accent);
 }
 
-.launch-modes span,
-.launch :is(input[name="username"], .launch-connect, .launch-account),
+.launch input[name="username"],
 .launch button[type="submit"],
 .pack-tab,
 .carousel-tab,
@@ -207,18 +206,6 @@ html {
   max-width: 36rem;
 }
 
-.launch-modes {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.launch-modes legend,
 .launch-entry > label {
   display: block;
   margin: 0 0 var(--space-xs);
@@ -230,59 +217,11 @@ html {
   line-height: 1.35;
 }
 
-.launch-modes label {
-  position: relative;
-  margin: 0;
-  font: inherit;
-}
-
-.launch-modes input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.launch-modes span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 var(--space-md);
-  border: 1px solid var(--color-rule);
-  color: var(--color-ink);
-  font-size: var(--text-sm);
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out);
-}
-
-.launch-modes label:hover span {
-  background: var(--color-secondary-hover);
-}
-
-.launch-modes input:checked + span {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-.launch-modes input:focus-visible + span {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-.launch-modes input:focus-visible {
-  outline: none;
-}
-
 .launch-entry {
   min-width: 0;
 }
 
-.launch :is(input[name="username"], .launch-connect, .launch-account) {
+.launch input[name="username"] {
   width: 100%;
   min-height: 48px;
   height: 48px;
@@ -302,34 +241,6 @@ html {
 
 .launch input[aria-invalid="true"] {
   border-color: var(--color-error);
-}
-
-.launch :is(.launch-connect, .launch-account) {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  overflow-wrap: anywhere;
-}
-
-.launch .launch-connect {
-  justify-content: center;
-  border-color: var(--color-rule);
-  background: transparent;
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background-color var(--dur-short) var(--ease-out);
-}
-
-.launch .launch-connect:hover {
-  background: var(--color-secondary-hover);
-}
-
-.launch .launch-account svg {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  color: var(--color-accent);
 }
 
 .launch .note {
@@ -369,11 +280,6 @@ html {
   background: var(--color-paper-3);
   border-color: var(--color-muted);
   cursor: not-allowed;
-}
-
-.launch .launch-sign-out {
-  min-height: 44px;
-  color: var(--color-ink);
 }
 
 .launch .error,
@@ -728,9 +634,6 @@ html {
     margin-top: var(--space-md);
   }
 
-  .launch-modes label { flex: 1 1 0; }
-  .launch-modes span { width: 100%; padding-inline: var(--space-sm); }
-
   .launch button[type="submit"] {
     width: 100%;
   }
@@ -743,8 +646,6 @@ html {
 
 @media (prefers-reduced-motion: reduce) {
   .band-cta,
-  .launch-modes span,
-  .launch .launch-connect,
   .launch button[type="submit"],
   .carousel-tab,
   .carousel-step {

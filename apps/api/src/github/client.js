@@ -2,9 +2,10 @@
 // The token is only ever sent to API_ORIGIN and never appears in errors or logs.
 
 export const API_ORIGIN = "https://api.github.com";
+const PROFILE_ORIGIN = "https://github.com";
 
 export class GithubError extends Error {
-  // kind: auth | rate_limited | unavailable | timeout | bad_response | bad_request | not_found | forbidden | budget | cancelled
+  // kind: auth | rate_limited | unavailable | timeout | bad_response | bad_request | not_found | forbidden | budget
   constructor(kind, { retryAt, reason } = {}) {
     super(`GitHub request failed: ${reason ?? kind}`);
     this.kind = kind;
@@ -34,14 +35,13 @@ function classify(res, now) {
 const nextLink = (res) => /<([^>]+)>;\s*rel="next"/.exec(res.headers.get("link") ?? "")?.[1];
 
 /** limits: { maxRequests, maxPages, deadlineMs, requestTimeoutMs }. Call lookup() once per user lookup. */
-export function createGithubClient({ token, fetch = globalThis.fetch, clock = Date.now, limits, signal, fullScan = false }) {
+export function createGithubClient({ token, fetch = globalThis.fetch, clock = Date.now, limits }) {
   function lookup() {
     const started = clock();
     let requests = 0;
 
-    async function send(url, init = {}) {
-      if (signal?.aborted) throw new GithubError("cancelled");
-      if (new URL(url).origin !== API_ORIGIN) throw new GithubError("bad_request");
+    async function send(url, init = {}, publicProfile = false) {
+      if (new URL(url).origin !== (publicProfile ? PROFILE_ORIGIN : API_ORIGIN)) throw new GithubError("bad_request");
       const elapsed = clock() - started;
       if (elapsed >= limits.deadlineMs) throw new GithubError("budget", { reason: "deadline" });
       if (requests >= limits.maxRequests) throw new GithubError("budget", { reason: "request_cap" });
@@ -52,18 +52,21 @@ export function createGithubClient({ token, fetch = globalThis.fetch, clock = Da
       try {
         res = await fetch(url, {
           ...init,
-          headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "user-agent": "wrap-api", ...init.headers },
-          signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
+          headers: {
+            "user-agent": "wrap-api",
+            ...(publicProfile ? {} : { accept: "application/vnd.github+json", authorization: `Bearer ${token}` }),
+            ...init.headers,
+          },
+          signal: timeoutSignal,
         });
       } catch (err) {
-        if (signal?.aborted) throw new GithubError("cancelled");
         const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
         throw new GithubError(timedOut ? "timeout" : "unavailable");
       }
       if (!res.ok) throw Object.assign(classify(res, clock()), { status: res.status });
       let body;
       try {
-        body = await res.json();
+        body = await (publicProfile ? res.text() : res.json());
       } catch {
         throw new GithubError("bad_response");
       }
@@ -87,8 +90,7 @@ export function createGithubClient({ token, fetch = globalThis.fetch, clock = Da
         try {
           out = await send(url);
         } catch (err) {
-          if (page === 1 || !(err instanceof GithubError) ||
-              (fullScan && !["forbidden", "not_found"].includes(err.kind))) throw err;
+          if (page === 1 || !(err instanceof GithubError)) throw err;
           return { items, complete: false, reason: err.reason, ...(err.retryAt && { retryAt: err.retryAt }) };
         }
         items.push(...pick(out.body));
@@ -98,11 +100,9 @@ export function createGithubClient({ token, fetch = globalThis.fetch, clock = Da
         try {
           nextUrl = new URL(next, url);
         } catch {
-          if (fullScan) throw new GithubError("bad_response", { reason: "bad_pagination_url" });
           return { items, complete: false, reason: "bad_pagination_url" };
         }
         if (nextUrl.origin !== API_ORIGIN) {
-          if (fullScan) throw new GithubError("bad_response", { reason: "unexpected_pagination_origin" });
           return { items, complete: false, reason: "unexpected_pagination_origin" };
         }
         if (page >= limits.maxPages) return { items, complete: false, reason: "page_cap" };
@@ -127,7 +127,13 @@ export function createGithubClient({ token, fetch = globalThis.fetch, clock = Da
       return { data: body.data, errors };
     }
 
-    return { rest, restPaged, graphql, stats: () => ({ requests, elapsedMs: clock() - started }) };
+    async function publicCalendar(login, from, to) {
+      const url = new URL(`/users/${encodeURIComponent(login)}/contributions`, PROFILE_ORIGIN);
+      url.search = new URLSearchParams({ from, to }).toString();
+      return (await send(url, { redirect: "error", headers: { accept: "text/html", "accept-language": "en-US" } }, true)).body;
+    }
+
+    return { rest, restPaged, graphql, publicCalendar, stats: () => ({ requests, elapsedMs: clock() - started }) };
   }
   return { lookup };
 }

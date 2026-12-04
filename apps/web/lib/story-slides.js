@@ -2,7 +2,59 @@ const MILESTONE_DATE = new Intl.DateTimeFormat("en", { month: "long", day: "nume
 const MONTH = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" });
 const MAX_SLIDES = 15;
 
-export function storySlides(wrap, connected = false) {
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const SHORT_DATE = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" });
+
+export function contributionPeaks({ months, weekdays }) {
+  const peak = (values, name) => {
+    const count = Math.max(...values);
+    return { count, names: count ? values.flatMap((value, index) => value === count ? [name(index)] : []) : [] };
+  };
+  return {
+    month: peak(months, (index) => MONTH.format(Date.UTC(2000, index, 1))),
+    weekday: peak(weekdays, (index) => WEEKDAYS[index]),
+  };
+}
+
+export function languageBreakdown({ languages, otherPercent }) {
+  return [...languages, ...(otherPercent > 0 ? [{ name: "Other", percent: otherPercent }] : [])];
+}
+
+export function formatPercent(value) {
+  return value > 0 && value < 0.01 ? "<0.01%" : `${Number(value.toFixed(2))}%`;
+}
+
+function recapSlides({ year, summary }) {
+  const { month, weekday } = contributionPeaks(summary);
+  const stat = (id, chapter, text, data = {}) => ({ id, chapter, text, receiptIds: [], stat: true, ...data });
+  const peakData = ({ count, names }) => ({
+    ...(count > 0 && { metric: { value: count, label: count === 1 ? "contribution" : "contributions" } }),
+    ...(names.length ? { highlight: names.join(" · ") } : { caption: "No contributions this year yet." }),
+  });
+  return [
+    stat("intro", "opening", `Your GitHub Wrap ${year}`, { visual: "calendar" }),
+    stat("profile", "achievements", `Let’s go, ${summary.name}!`, { avatarUrl: summary.avatarUrl }),
+    stat("streak", "season", "Longest contribution streak", {
+      metric: { value: summary.streak, label: summary.streak === 1 ? "day in a row" : "days in a row" },
+      ...(summary.streakStart && { caption: `${SHORT_DATE.format(new Date(summary.streakStart))} – ${SHORT_DATE.format(new Date(summary.streakEnd))}` }),
+    }),
+    stat("contributions", "activity", "Your year in contributions", {
+      metric: { value: summary.contributions, label: "GitHub contributions" },
+    }),
+    stat("languages", "languages", "Your top languages", {
+      languageShares: languageBreakdown(summary), caption: "Share of code bytes across your public, non-forked repositories.",
+    }),
+    stat("month", "season", "Busiest month", peakData(month)),
+    stat("weekday", "care", "Busiest day of the week", peakData(weekday)),
+    stat("stars", "projects", "Stars across your repositories", {
+      metric: { value: summary.stars, label: "Stars" }, caption: "Current stars on all public repositories you own.",
+    }),
+    stat("share-card", "ending", "Your share card"),
+  ];
+}
+
+export function storySlides(wrap) {
+  if (wrap.summary) return recapSlides(wrap);
   const story = wrap.scenes.map((scene, index) => {
     if (scene.visual === "desk") return { ...scene, chapter: "base" };
     if (index === 0) return { ...scene, chapter: wrap.route === "quiet" ? "base" : "opening" };
@@ -12,7 +64,7 @@ export function storySlides(wrap, connected = false) {
     return { ...scene, chapter, date: dated[1], text: dated[2][0].toUpperCase() + dated[2].slice(1) };
   });
   const ending = story.length === 1 ? { id: "share-card", chapter: "ending", receiptIds: [] } : story.pop();
-  const slides = activityScenes(wrap, connected);
+  const slides = activityScenes(wrap);
   if (slides.length) {
     const milestoneUrls = [wrap.activity?.firstCommit?.url, wrap.activity?.firstRelease?.url];
     const distinctReceipts = new Set((wrap.receipts ?? []).filter(({ url }) => !milestoneUrls.includes(url)).map(({ id }) => id));
@@ -23,8 +75,8 @@ export function storySlides(wrap, connected = false) {
   return [...(slides.length ? slides : story).slice(0, MAX_SLIDES - 1), ending];
 }
 
-function activityScenes({ activity, archetypes, asOf, year, organizations }, connected) {
-  const releaseLabel = connected ? "Releases observed" : "Public releases observed";
+function activityScenes({ activity, archetypes, asOf, year }) {
+  const releaseLabel = "Public releases observed";
   const scenes = [];
   const add = (id, chapter, text, data) => {
     scenes.push({ id: `stats-${id}`, chapter, text, receiptIds: [], stat: true, ...data });
@@ -50,11 +102,11 @@ function activityScenes({ activity, archetypes, asOf, year, organizations }, con
       ...milestone(firstRelease, "View release on GitHub"),
       ...(releases > 1 && { facts: [[releases, `${releaseLabel} this year`]] }),
     } : {
-      metric: { value: releases, label: releases === 1 ? (connected ? "Release observed" : "Public release observed") : releaseLabel },
+      metric: { value: releases, label: releases === 1 ? "Public release observed" : releaseLabel },
     });
   if (counts?.repo_created > 0) add("projects-started", "launches", "Projects you started.", {
-    metric: { value: counts.repo_created, label: connected ? "Projects started this year" : "Public projects started this year" },
-    caption: connected ? "Repositories you created this year, excluding forks." : "Public repositories you created this year, excluding forks.",
+    metric: { value: counts.repo_created, label: "Public projects started this year" },
+    caption: "Public repositories you created this year, excluding forks.",
   });
   const projects = topRepos.filter(({ activeDays }) => activeDays > 0).slice(0, 3);
   if (projects.length) add("repos", "projects", "Your top projects.", {
@@ -68,11 +120,11 @@ function activityScenes({ activity, archetypes, asOf, year, organizations }, con
   });
   const topLanguages = languages.filter(({ repositories }) => repositories > 0).slice(0, 3);
   if (topLanguages.length) add("languages", "languages", "Your top languages.", {
-    ranking: topLanguages.map(({ name, repositories }) => ({ name, detail: `${repositories} ${connected ? "" : "public "}${repositories === 1 ? "repo" : "repos"}` })),
+    ranking: topLanguages.map(({ name, repositories }) => ({ name, detail: `${repositories} public ${repositories === 1 ? "repo" : "repos"}` })),
     caption: "Ranked by how many repositories listed each as their primary language.",
   });
   if (counts?.pr_merged > 0) add("prs-merged", "activity", "Your merged pull requests.", {
-    metric: { value: counts.pr_merged, label: connected ? "PRs merged" : "Public PRs merged" },
+    metric: { value: counts.pr_merged, label: "Public PRs merged" },
     caption: "Your pull requests that we observed merging this year, including ones opened earlier.",
   });
   if (activeDays > 0) {
@@ -93,11 +145,7 @@ function activityScenes({ activity, archetypes, asOf, year, organizations }, con
     [counts?.issue_opened, "Issues filed"]].filter(([count]) => count > 0);
   if (collaboration.length) add("collaboration", "care", "How you collaborated.", {
     facts: collaboration,
-    caption: connected ? "Activity observed in repositories GitHub authorized for this recap." : "Activity observed in public repositories this year.",
-  });
-  if (connected && organizations?.length) add("organizations", "care", "Your GitHub organizations.", {
-    metric: { value: organizations.length, label: organizations.length === 1 ? "Organization visible to Wrapped" : "Organizations visible to Wrapped" },
-    caption: organizations.slice(0, 3).join(" · "),
+    caption: "Activity observed in public repositories this year.",
   });
   return scenes;
 }

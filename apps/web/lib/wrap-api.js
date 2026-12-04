@@ -10,26 +10,22 @@ const isAbort = (e) => e?.name === "AbortError";
  * error.kind: "offline" | "malformed" | "api" (api errors carry code, message, field?, retryAt?, status).
  * Success and failure payloads are validated separately, so one can never pass as the other.
  */
-export async function fetchWrap({ baseUrl = "", username, year, connected = false, signal, fetch = globalThis.fetch }) {
-  const params = new URLSearchParams(connected ? {} : { username });
+export async function fetchWrap({ baseUrl = "", username, year, recap = false, signal, fetch = globalThis.fetch }) {
+  const params = new URLSearchParams({ username });
+  if (recap) params.set("view", "recap");
   if (year != null) params.set("year", String(year));
   const apiBase = baseUrl.replace(/\/+$/, "");
   let res;
   let body;
   try {
-    const path = connected ? "/api/me/wrap" : "/api/wrap";
-    res = await fetch(`${apiBase}${path}?${params}`, connected ? { signal, credentials: "include" } : { signal });
+    res = await fetch(`${apiBase}/api/wrap?${params}`, { signal });
     body = await res.json().catch((e) => { if (isAbort(e)) throw e; return undefined; });
   } catch (e) {
     return isAbort(e) ? { aborted: true } : fail("offline", OFFLINE);
   }
   if (body === undefined) return fail("malformed", MALFORMED);
   if (res.status === 200) {
-    if (!connected) return validateWrap(body).ok ? { ok: true, wrap: body } : fail("malformed", MALFORMED);
-    if (validateWrap(body?.wrap).ok && (body.shareWrap === null || validateWrap(body.shareWrap).ok)) {
-      return { ok: true, wrap: body.wrap, shareWrap: body.shareWrap };
-    }
-    return fail("malformed", MALFORMED);
+    return validateWrap(body).ok ? { ok: true, wrap: body } : fail("malformed", MALFORMED);
   }
   return validateError(body).ok ? { ok: false, error: { kind: "api", status: res.status, ...body.error } } : fail("malformed", MALFORMED);
 }
@@ -39,20 +35,20 @@ export async function fetchWrap({ baseUrl = "", username, year, connected = fals
  * so the displayed story always belongs to the last submitted handle.
  * onState receives { status: "loading" | "ready" | "error", username, year, wrap?, error? }.
  */
-export function createLookup({ baseUrl, fetch, onState }) {
+export function createLookup({ baseUrl, recap, fetch, onState }) {
   let latest = 0;
   let controller = null;
   return {
-    async submit(username, year, connected = false) {
+    async submit(username, year) {
       controller?.abort();
       const id = ++latest;
       controller = new AbortController();
-      const selection = { username, year, ...(connected && { connected }) };
+      const selection = { username, year };
       onState({ status: "loading", ...selection });
-      const out = await fetchWrap({ baseUrl, username, year, connected, signal: controller.signal, fetch });
+      const out = await fetchWrap({ baseUrl, username, year, recap, signal: controller.signal, fetch });
       if (out.aborted || id !== latest) return;
       onState(out.ok
-        ? { status: "ready", ...selection, wrap: out.wrap, ...(connected && { shareWrap: out.shareWrap }) }
+        ? { status: "ready", ...selection, wrap: out.wrap }
         : { status: "error", ...selection, error: out.error });
     },
     cancel() { latest++; controller?.abort(); },

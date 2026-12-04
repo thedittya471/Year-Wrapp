@@ -7,8 +7,12 @@ const fixture = (n) => JSON.parse(readFileSync(new URL(`../../packages/contracts
 const handle = (info, prefix) => `${prefix}-${info.project.name}`;
 
 function watch(page) {
-  const w = { wraps: 0 };
-  page.on("request", (r) => { if (/\/api\/(me\/)?wrap(?:\?|$)/.test(r.url())) w.wraps++; });
+  const w = { wraps: 0, authRequests: 0 };
+  page.on("request", (r) => {
+    const { pathname } = new URL(r.url());
+    if (pathname === "/api/wrap") w.wraps++;
+    if (pathname.startsWith("/api/github/") || pathname.startsWith("/api/me/")) w.authRequests++;
+  });
   return w;
 }
 const submit = async (page, name) => {
@@ -16,36 +20,75 @@ const submit = async (page, name) => {
   await page.getByRole("button", { name: "Show Wrap" }).click();
 };
 const scene = (page) => page.getByRole("progressbar", { name: "Story progress" });
-const go = (page, number) => page.getByRole("button", { name: `Go to scene ${number}`, exact: true }).click();
+const go = async (page, number) => {
+  await page.getByRole("button", { name: `Go to scene ${number}`, exact: true }).click();
+  // During a transition, the outgoing and incoming scenes briefly coexist.
+  await expect(page.locator("[data-scene-id]")).toHaveCount(1);
+};
 const toEnd = async (page) => go(page, Number(await scene(page).getAttribute("aria-valuemax")));
 const fulfill = (page, body, status = 200) => page.route("**/api/wrap*", (r) => r.fulfill({ status, json: body }));
 
-test("real two-origin public journey: story, evidence links, and replay", async ({ page, request }, info) => {
+test("real two-origin nine-slide recap uses the calendar and all public repository pages", async ({ page, request }, info) => {
   const w = watch(page);
+  await page.addInitScript(() => {
+    Object.defineProperties(navigator, {
+      canShare: { value: ({ files }) => files[0].type === "image/png" },
+      share: { value: async ({ files }) => { window.sharedCard = files[0].name; } },
+    });
+  });
   await page.goto("/");
   await expect(page.getByRole("radio", { name: "Connect GitHub" })).toHaveCount(0);
   expect((await request.get(`${API}/api/github/session`)).status()).toBe(404);
   await submit(page, handle(info, "meera"));
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of [0-9]+/);
-  await expect(page.getByRole("heading", { name: "Your first observed commit." })).toBeVisible();
-  await expect(page.getByRole("link", { name: /View commit on GitHub/ })).toHaveAttribute("href", /\/commit\//);
-  expect(w.wraps).toBe(1);
-
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 9");
+  await expect(page.getByText(/Public GitHub profile contributions through/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your GitHub Wrap 2026" })).toBeVisible();
   await go(page, 2);
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 2 of [0-9]+/);
-  await expect(page.getByRole("heading", { name: "Projects you started." })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Receipts/ })).toHaveCount(0);
-
+  await expect(page.getByRole("heading", { name: "Let’s go, Meera Builds!" })).toBeVisible();
+  await expect(page.locator('img[src^="https://avatars.githubusercontent.com/"]')).toBeVisible();
   await go(page, 3);
-  await expect(page.getByRole("heading", { name: "Your top projects." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Longest contribution streak" })).toBeVisible();
+  await expect(page.getByText("Sep 9 – Sep 11")).toBeVisible();
   await go(page, 4);
-  await expect(page.getByRole("heading", { name: "Your merged pull requests." })).toBeVisible();
-
+  await expect(page.getByText("GitHub contributions", { exact: true })).toBeVisible();
+  await expect(page.getByText("Commits credited by GitHub")).toHaveCount(0);
+  await go(page, 5);
+  await expect(page.getByRole("list", { name: "Languages by share of code bytes" })).toContainText("Other10%");
+  await expect(page.getByRole("listitem")).toHaveCount(6);
+  await expect(page.getByText("Java", { exact: true })).toHaveCount(0);
+  await go(page, 6);
+  await expect(page.getByText("September", { exact: true })).toBeVisible();
+  await go(page, 7);
+  await expect(page.getByRole("heading", { name: "Busiest day of the week" })).toBeVisible();
+  await expect(page.getByText("Wednesday", { exact: true })).toBeVisible();
+  await go(page, 8);
+  await expect(page.getByRole("heading", { name: "Stars across your repositories" })).toBeVisible();
   await toEnd(page);
-  await expect(page.locator('[data-chapter="ending"]')).toBeVisible();
-  await expect(page.getByRole("heading", { name: "From your repo to someone else’s." })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Receipts/ })).toHaveCount(0);
-  await expect(page.getByRole("img", { name: /The Repeat Builder.*commits.*active days.*prs merged/i })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Contributions 11.*Longest streak 3 days.*Public repo stars 36.*Busiest month September.*Busiest weekday Wednesday/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Commits credited/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Share card" }).click();
+  expect(await page.evaluate(() => window.sharedCard)).toMatch(/-github-wrap-2026\.png$/);
+  expect(w.authRequests).toBe(0);
+  const compare = page.getByRole("button", { name: "You vs 2025" });
+  await compare.click();
+  const dialog = page.getByRole("dialog", { name: "You vs 2025" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Full 2025 calendar year · 2026 through Nov 27 (UTC)")).toBeVisible();
+  for (const [label, values] of [
+    ["Contributions", ["4", "11", "+175%"]],
+    ["Longest streak (days)", ["2", "3", "+50%"]],
+    ["Active days", ["3", "5", "+67%"]],
+    ["Busiest month", ["November", "September", "—"]],
+    ["Busiest weekday", ["Sunday", "Wednesday", "—"]],
+  ]) {
+    const row = dialog.getByRole("row").filter({ has: page.getByRole("rowheader", { name: label, exact: true }) });
+    await expect(row.getByRole("cell")).toHaveText(values);
+  }
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(compare).toBeFocused();
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 9 of 9");
   const [download] = await Promise.all([
     page.waitForEvent("download"), page.getByRole("link", { name: "Download PNG" }).click(),
   ]);
@@ -56,8 +99,16 @@ test("real two-origin public journey: story, evidence links, and replay", async 
   await expect(page.getByText("Choose your ending")).toHaveCount(0);
 
   await go(page, 1);
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", /Scene 1 of [0-9]+/);
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 9");
   expect(w.wraps).toBe(1); // navigation and replay use the original response
+});
+
+test("an unavailable public calendar uses labeled GitHub API totals", async ({ request }, info) => {
+  const response = await request.get(`${API}/api/wrap?view=recap&username=${handle(info, "fallback")}`);
+  expect(response.ok()).toBe(true);
+  const { coverage, summary } = await response.json();
+  expect(coverage.label).toMatch(/^GitHub API contributions/);
+  expect(summary).toMatchObject({ calendarSource: "api", contributions: 5, streak: 2, stars: 36, previousCalendar: null });
 });
 
 test("switching editions keeps the handle", async ({ page }, info) => {
@@ -103,11 +154,12 @@ test("partial fixture opens the story", async ({ page }) => {
   await expect(page.getByText("Limited coverage")).toHaveCount(0);
 });
 
-test("one-commit wrap shows a language card before the finale", async ({ page }) => {
+test("no calendar activity still opens all nine slides and a share card", async ({ page }) => {
   await page.goto("/");
-  await submit(page, "one-commit");
-  await go(page, 5);
-  await expect(page.getByRole("button", { name: /Rank 1, TypeScript/ })).toBeVisible();
+  await submit(page, "quiet-dev");
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 9");
+  await go(page, 7);
+  await expect(page.getByText("No contributions this year yet.")).toBeVisible();
   await toEnd(page);
   await expect(page.getByRole("link", { name: "Download PNG" })).toBeVisible();
 });
@@ -485,70 +537,4 @@ test("recap follows the requested order and both top-three stacks can be dismiss
   await toEnd(page);
   await expect(page.getByRole("img", { name: /Vibe Coder.*10 commits.*4 longest streak.*TypeScript.*August led with 5 active days/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Download PNG" })).toBeVisible();
-});
-
-test("connected recap waits for collection and can share combined counts", async ({ page, baseURL }) => {
-  const headers = { "Access-Control-Allow-Origin": baseURL, "Access-Control-Allow-Credentials": "true" };
-  const shareWrap = { ...fixture("builder"), activity: { activeDays: 1, repositories: 1, counts: { commit_authored: 42 } } };
-  const wrap = { ...shareWrap, coverage: fixture("partial").coverage, activity: {
-    ...shareWrap.activity,
-    counts: { ...shareWrap.activity.counts, commit_authored: 420 },
-    firstCommit: { date: "2026-03-02", repo: "meera-builds/secret-project", title: "Private commit message",
-      url: "https://github.com/meera-builds/secret-project/commit/one" },
-  } };
-  let finishCollection;
-  const collected = new Promise((resolve) => { finishCollection = resolve; });
-  await page.route("**/api/me/wrap*", async (route) => {
-    await collected;
-    await route.fulfill({ headers, json: { wrap, shareWrap } });
-  });
-  const requests = watch(page);
-  let authorized = false;
-  await page.route("**/api/github/session", (route) => route.fulfill({ headers, json: { username: authorized ? wrap.username : null } }));
-  await page.route("**/api/github/connect", (route) => {
-    authorized = true;
-    return route.fulfill({ status: 302, headers: { location: `${baseURL}/?github=connected` } });
-  });
-  await page.goto("/");
-  await page.getByRole("radio", { name: "Connect GitHub" }).check();
-  await expect(page.getByRole("button", { name: "Show Wrap" })).toBeDisabled();
-  await page.getByRole("link", { name: "Authorize on GitHub" }).click();
-  await expect(page.getByText(`@${wrap.username}`)).toBeVisible();
-  await expect(scene(page)).toHaveCount(0);
-  expect(requests.wraps).toBe(0);
-  await page.getByRole("button", { name: "Show Wrap" }).click();
-  try {
-    await expect(page.getByRole("heading", { name: "Collecting your GitHub activity." })).toBeVisible();
-    await expect(scene(page)).toHaveCount(0);
-  } finally {
-    finishCollection();
-  }
-  await expect(scene(page)).toBeVisible();
-  await expect(page.getByText("GitHub contribution calendar")).toHaveCount(0);
-  await expect(page.getByText(wrap.coverage.label)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "New wrap" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Receipts/ })).toHaveCount(0);
-  await expect(page.getByText(/Private commit message/)).toBeVisible();
-  await toEnd(page);
-  await expect(page.getByRole("checkbox", { name: "Include private activity counts" })).toHaveCount(0);
-  const combinedCard = page.getByRole("img", { name: /420 commits/i });
-  await expect(combinedCard).toBeVisible();
-  await expect(combinedCard).not.toHaveAccessibleName(/secret-project|Private commit message/i);
-
-  await page.reload();
-  const connectedRequest = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/me/wrap");
-  await page.getByRole("radio", { name: "Use a username" }).check();
-  await submit(page, `@${wrap.username.toUpperCase()}`);
-  expect(new URL((await connectedRequest).url()).searchParams.has("username")).toBe(false);
-  await expect(scene(page)).toBeVisible();
-  await expect(page.getByText(/Private commit message/)).toBeVisible();
-
-  await page.route("**/api/github/disconnect", (route) => {
-    authorized = false;
-    return route.fulfill({ headers, status: 204 });
-  });
-  await page.reload();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("link", { name: "Authorize on GitHub" })).toBeVisible();
 });
