@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Download, GitCommitHorizontal, GitFork } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { createLookup } from "../lib/wrap-api.js";
-import ProfileActivity from "./ProfileActivity.jsx";
 import StoryPlayer from "./StoryPlayer.jsx";
 import ThermalWave from "./ThermalWave.jsx";
 import WrappedCardPack from "./WrappedCardPack.jsx";
@@ -244,8 +243,6 @@ export default function WrapExperience() {
         </section>
       </div>
 
-      <ProfileActivity apiBaseUrl={BASE_URL} demo={DEMO} />
-
       <section className="launch-band" id="inside-wrap" aria-labelledby="inside-heading">
         <div className="launch-container carousel-shell">
           <div className="carousel-head">
@@ -350,7 +347,6 @@ export default function WrapExperience() {
           <nav className="footer-links" aria-label="Page sections">
             <a href="#wrap-lookup" onClick={focusLookup}>Lookup</a>
             <a href="#inside-wrap">Inside Wrap</a>
-            <a href="#profile-activity">Activity</a>
             <a href="#story-chapters">Chapters</a>
             <a href="#how-it-works">How it works</a>
           </nav>

@@ -111,41 +111,6 @@ test("an unavailable public calendar uses labeled GitHub API totals", async ({ r
   expect(summary).toMatchObject({ calendarSource: "api", contributions: 5, streak: 2, stars: 36, previousCalendar: null });
 });
 
-test("homepage activity panel filters profile totals and leaves lookup available without stats", async ({ page }) => {
-  await page.route("**/api/stats", (route) => route.fulfill({
-    json: { total: 1234, today: 4, last7Days: 90, last30Days: 250, locations: {
-      total: {
-        countries: [{ country: "GH", count: 18 }],
-        cities: [{ country: "GH", city: "Accra", count: 12, latitude: 5.6, longitude: -0.2 }],
-      },
-      today: { countries: [], cities: [] },
-    } },
-  }));
-  await page.goto("/");
-  const stats = page.getByRole("region", { name: "Profile activity" });
-  const count = stats.getByRole("status");
-  await expect(count).toContainText("1,234");
-  await expect(stats.getByRole("list", { name: "Countries by profiles wrapped" })).toContainText("Ghana 18");
-  await expect(stats.getByRole("list", { name: "Cities by profiles wrapped" })).toContainText("Accra, Ghana 12");
-  await stats.getByRole("button", { name: "Today" }).click();
-  await expect(count).toContainText("4 new profiles today");
-  await expect(stats.getByText("No country data for this period.")).toBeVisible();
-  await expect(stats.getByText("Accra, Ghana")).toHaveCount(0);
-  await stats.getByRole("button", { name: "7 days" }).click();
-  await expect(count).toContainText("90 new profiles in the last 7 days");
-  await stats.getByRole("button", { name: "30 days" }).click();
-  await expect(count).toContainText("250 new profiles in the last 30 days");
-  await stats.getByRole("button", { name: "All time" }).click();
-  await expect(count).toContainText("1,234");
-  await expect(stats.getByText("Accra, Ghana")).toBeVisible();
-  await page.unroute("**/api/stats");
-  const response = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/stats");
-  await page.reload();
-  expect((await response).status()).toBe(204);
-  await expect(count).toContainText("Activity totals are unavailable");
-  await expect(page.getByRole("textbox", { name: "GitHub username" })).toBeEnabled();
-});
-
 test("switching editions keeps the handle", async ({ page }, info) => {
   await page.goto("/");
   const name = handle(info, "editions");

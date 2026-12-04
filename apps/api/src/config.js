@@ -30,11 +30,6 @@ export function loadConfig(env = process.env, now = new Date()) {
   const githubToken = env.GITHUB_TOKEN;
   if (!githubToken) problems.push("GITHUB_TOKEN is required");
 
-  const geoProvider = env.GEO_PROVIDER?.trim() || (env.VERCEL === "1" ? "vercel" : "none");
-  if (!["none", "vercel", "cloudflare"].includes(geoProvider)) {
-    problems.push("GEO_PROVIDER must be none, vercel, or cloudflare");
-  }
-
   if (problems.length) throw new Error(`Invalid configuration: ${problems.join("; ")}`);
-  return { port, trustProxy: env.TRUST_PROXY === "1" ? 1 : false, frontendOrigins, githubToken, mongoUri: env.MONGODB_URI?.trim(), geoProvider, releasedYears, github: GITHUB_LIMITS, cache: CACHE_LIMITS, throttle: THROTTLE_LIMITS };
+  return { port, trustProxy: env.TRUST_PROXY === "1" ? 1 : false, frontendOrigins, githubToken, releasedYears, github: GITHUB_LIMITS, cache: CACHE_LIMITS, throttle: THROTTLE_LIMITS };
 }

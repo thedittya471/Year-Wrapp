@@ -27,52 +27,6 @@ The token only needs to read public data (a fine-grained token with no extra per
 In a second terminal, run `NEXT_PUBLIC_API_BASE_URL=http://localhost:3001 pnpm dev:web` and open
 [localhost:3000](http://localhost:3000) to look up a real GitHub username.
 
-## Profile statistics
-
-Set `MONGODB_URI` in the API environment to enable homepage statistics. Use the URI
-of an Atlas cluster reachable by your Vercel API and a database user with read/write
-access to `year_wrapp`. The root `.env` is used for local development. For production,
-set the same variable on the Vercel API project. Keep the URI off the frontend.
-
-The [Mongoose schema](apps/api/src/models/wrapped-profile.schema.js) defines the fields and
-index for `year_wrapp.wrapped_profiles`, which stores one document per GitHub account ID across all
-editions, with the username and a UTC timestamp from the first recorded successful
-lookup. Repeat lookups and renamed handles count once. The API creates the date index
-on the first stats request. `GET /api/stats` reads fresh counts for today (UTC),
-the last 7 and 30 days, and all time. A new profile write completes before a
-successful wrap response when MongoDB is available.
-These count profiles looked up, so they may differ from the
-number of people using the site. Historical lookups before this feature are unavailable.
-Recap lookups still work when the database is unset or unreachable.
-
-### Visitor locations
-
-The API can store the approximate country and city of the request that first
-wrapped each profile, plus rounded coordinates for globe markers when available.
-It does not store raw IP addresses, geolocate previous records, or publish location
-data attached to individual profiles. Each period shows up to five countries
-and eight cities. A city needs at least three distinct profiles in that period
-to appear in the list or on the globe.
-
-Leave `GEO_PROVIDER` blank on Vercel when system environment variables are exposed,
-or explicitly set `GEO_PROVIDER=vercel` on the API project.
-On a Docker VM, proxy the API through Cloudflare and enable its
-[Add visitor location headers managed transform](https://developers.cloudflare.com/rules/transform/managed-transforms/reference/#add-visitor-location-headers).
-Make sure the API origin only accepts requests through your trusted proxy
-(for example, via a Cloudflare Tunnel with a private API port) before setting
-`GEO_PROVIDER=cloudflare`. This keeps callers from supplying their own location
-headers directly. Set `GEO_PROVIDER=none` to turn off location collection.
-The static web export and Express API can both run outside Vercel.
-Direct localhost requests have no visitor location headers. To test location
-collection locally, use a separate test MongoDB and send sample headers to
-the local API with the matching provider enabled.
-
-When moving the database to the Docker VM, give MongoDB a persistent volume, enable
-authentication, and keep its port on the private container network. Pause profile
-tracking while exporting `year_wrapp.wrapped_profiles` from Atlas and restoring it
-on the VM. Then set the API's `MONGODB_URI` to the VM connection string and verify
-the totals before enabling tracking again.
-
 ## Recap data
 
 The username form requests `/api/wrap?username=<handle>&view=recap`. Its nine slides use
