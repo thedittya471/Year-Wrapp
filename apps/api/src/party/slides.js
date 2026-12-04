@@ -251,10 +251,9 @@ export function buildPartySlides(party, timings = DEFAULT_REEL_TIMINGS) {
     {
       id: "party-welcome",
       type: "party-intro",
-      variant: "totals",
-      title: `Together you made ${year} count`,
-      subtitle: "Squad totals",
-      totals,
+      variant: "how",
+      title: "Here's how it works",
+      subtitle: `${year} Wrapped Party`,
       durationMs: timings.introMs,
     },
     rankSlide("rank-contributions", "Total Contributions", `The ${year} race, month by month`, "contributions", contributionRows, timings.rankMs),

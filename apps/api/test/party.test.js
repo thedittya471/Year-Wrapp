@@ -100,6 +100,20 @@ describe("party slides & awards", () => {
     expect(slides.find((s) => s.id === "rank-contributions").rows[0].months).toHaveLength(12);
   });
 
+  it("reading a party moves an overdue phase on even if its timer never fired", () => {
+    let now = Date.parse("2026-11-28T12:00:00Z");
+    const store = createPartyStore({ clock: () => now, timings: { introMs: 60_000, rankMs: 60_000, voteMs: 60_000, revealMs: 60_000, awardMs: 60_000 } });
+    const { party, hostToken } = store.create({ partyName: "Slow", year: 2026, wrap: makeWrap("alice") });
+    store.start(party, hostToken);
+    now += 61_000;
+    expect(store.get(party.code).slideIndex).toBe(1);
+    store.setSlide(party, hostToken, 3); // streak poll, nobody votes
+    now += 61_000;
+    expect(store.get(party.code).slides[3].revealed).toBe(true);
+    now += 61_000;
+    expect(store.get(party.code).slideIndex).toBe(4);
+  });
+
   it("refuses new parties and streams when full instead of evicting live ones", () => {
     const store = createPartyStore({ max: 1, maxStreamsPerParty: 1 });
     const first = store.create({ partyName: "One", year: 2026, wrap: makeWrap("alice", { commits: 1, streak: 1 }) });

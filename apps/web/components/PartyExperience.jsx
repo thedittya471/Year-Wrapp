@@ -13,7 +13,6 @@ import {
 import { renderAwardPoster } from "../lib/party-card.js";
 import BlurText from "./reactbits/BlurText.jsx";
 import Confetti from "./Confetti.jsx";
-import CountUp from "./reactbits/CountUp.jsx";
 import styles from "./PartyExperience.module.css";
 
 const BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
@@ -102,35 +101,27 @@ function CopyAction({ label, value, ariaLabel }) {
 }
 
 function PartyIntroSlide({ slide, members, reduced }) {
-  if (slide.variant === "totals") {
-    const tiles = [
-      ["Contributions", slide.totals.contributions],
-      ["Commits", slide.totals.commits],
-      ["Active days", slide.totals.activeDays],
-      ["Stars", slide.totals.stars],
-    ];
+  if (slide.variant === "how") {
     return (
       <div className={styles.slideCard}>
         <p className={styles.kicker}>{slide.subtitle}</p>
         <h2 className={styles.slideHeadline}>
           <BlurText text={slide.title} animateBy="words" direction="bottom" effect="blur" trigger="load" delay={25} stepDuration={0.2} />
         </h2>
-        <div className={styles.totalsGrid}>
-          {tiles.map(([label, value], idx) => (
-            <motion.div
-              key={label}
-              className={styles.statTile}
-              initial={reduced ? false : { opacity: 0, y: 16, scale: 0.92 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: reduced ? 0 : 0.45, delay: reduced ? 0 : 0.15 + idx * 0.12 }}
+        <ol className={styles.roster}>
+          {HOW_IT_WORKS.map((step, idx) => (
+            <motion.li
+              key={step}
+              className={styles.memberCard}
+              initial={reduced ? false : { opacity: 0, x: -16 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: reduced ? 0 : 0.4, delay: reduced ? 0 : 0.2 + idx * 0.15 }}
             >
-              <strong className={styles.statValue}>
-                <CountUp from={reduced ? value : 0} to={value} duration={reduced ? 0 : 1.2} separator="," trigger="load" />
-              </strong>
-              <span className={styles.statLabel}>{label}</span>
-            </motion.div>
+              <span className={styles.tag}>{idx + 1}</span>
+              <p className={styles.memberName}>{step}</p>
+            </motion.li>
           ))}
-        </div>
+        </ol>
       </div>
     );
   }
@@ -157,6 +148,13 @@ function PartyIntroSlide({ slide, members, reduced }) {
   );
 }
 
+const HOW_IT_WORKS = [
+  "Watch the contributions race, month by month",
+  "Vote in 10-second polls on who did it best",
+  "Find out if you were right, then see the leaderboard",
+  "Everyone gets a trophy at the end",
+];
+
 const RACE_MS = 4000;
 
 // 0 -> 1 over RACE_MS; 1 straight away with reduced motion.
@@ -168,7 +166,7 @@ function useRaceProgress(reduced, key) {
     const started = performance.now();
     let frame;
     const tick = (now) => {
-      const next = Math.min(1, (now - started) / RACE_MS);
+      const next = Math.min(1, Math.max(0, (now - started) / RACE_MS));
       setT(next);
       if (next < 1) frame = requestAnimationFrame(tick);
     };
@@ -474,7 +472,8 @@ function PartyLoading({ label, onCancel }) {
     const start = performance.now();
     let rafId = 0;
     const tick = (now) => {
-      const idx = Math.min(LOADING_MILESTONES.length - 1, Math.floor((now - start) / 480));
+      // rAF's timestamp can be slightly earlier than `start`; clamp so idx is never -1 (that made NaN%).
+      const idx = Math.min(LOADING_MILESTONES.length - 1, Math.max(0, Math.floor((now - start) / 480)));
       setPercent((curr) => Math.max(curr, LOADING_MILESTONES[idx]));
       if (idx < LOADING_MILESTONES.length - 1) rafId = requestAnimationFrame(tick);
     };
@@ -570,6 +569,16 @@ export default function PartyExperience({ initialCode = "" }) {
       },
     });
   }, [party?.code]);
+
+  // If a phase is over and no update has arrived (dropped stream, late server timer), ask again; reading the party moves it on.
+  useEffect(() => {
+    if (!party?.phaseEndsAt || party.paused) return undefined;
+    const wait = Math.max(0, Date.parse(party.phaseEndsAt) - Date.now()) + 1500;
+    const id = setTimeout(() => {
+      getParty({ baseUrl: BASE_URL, code: party.code }).then((res) => { if (res.ok) setParty(res.data.party); });
+    }, wait);
+    return () => clearTimeout(id);
+  }, [party]);
 
   async function handleCreate(event) {
     event.preventDefault();

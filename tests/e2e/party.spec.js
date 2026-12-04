@@ -37,8 +37,8 @@ test("wrapped party: create, join via link, welcome -> contributions race -> 10s
   await expect(hostPage.getByText("Squad Commits")).toHaveCount(0);
   await expect(hostPage.getByRole("button", { name: "Next Slide" })).toHaveCount(0);
 
-  await expect(hostPage.getByRole("heading", { name: "Together you made 2026 count" })).toBeVisible({ timeout: 10_000 });
-  await expect(hostPage.getByText("Active days")).toBeVisible();
+  await expect(hostPage.getByRole("heading", { name: "Here's how it works" })).toBeVisible({ timeout: 10_000 });
+  await expect(hostPage.getByText("Active days")).toHaveCount(0);
 
   await expect(hostPage.getByRole("heading", { name: "Total Contributions" })).toBeVisible({ timeout: 10_000 });
   await expect(guestPage.getByRole("heading", { name: "Total Contributions" })).toBeVisible();

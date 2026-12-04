@@ -178,36 +178,35 @@ export function createPartyStore({
     const slide = party.slides[party.slideIndex];
     if (!slide) return;
 
-    if (slide.type === "party-poll" && !slide.revealed) {
-      const ms = slide.voteDurationMs ?? timings.voteMs;
-      party.phaseDurationMs = ms;
-      party.phaseEndsAt = new Date(clock() + ms).toISOString();
-      party.timer = setTimeout(() => {
-        if (!parties.has(party.code) || party.status !== "playing" || party.paused) return;
-        const current = party.slides[party.slideIndex];
-        if (!current || current.id !== slide.id || current.revealed) return;
-        current.revealed = true;
-        scheduleSlideTimer(party);
-        broadcast(party);
-      }, ms);
-      party.timer.unref?.();
-      return;
-    }
-
-    const ms = slide.type === "party-poll" ? (slide.revealDurationMs ?? timings.revealMs) : slide.durationMs;
+    const voting = slide.type === "party-poll" && !slide.revealed;
+    const ms = voting ? (slide.voteDurationMs ?? timings.voteMs)
+      : slide.type === "party-poll" ? (slide.revealDurationMs ?? timings.revealMs) : slide.durationMs;
     if (!ms || ms <= 0) return;
-    if (party.slideIndex >= party.slides.length - 1) return;
+    if (!voting && party.slideIndex >= party.slides.length - 1) return;
 
     party.phaseDurationMs = ms;
     party.phaseEndsAt = new Date(clock() + ms).toISOString();
     party.timer = setTimeout(() => {
-      if (!parties.has(party.code) || party.status !== "playing" || party.paused) return;
-      if (party.slideIndex >= party.slides.length - 1) return;
-      party.slideIndex += 1;
-      scheduleSlideTimer(party);
-      broadcast(party);
+      if (parties.has(party.code)) endPhase(party);
     }, ms);
     party.timer.unref?.();
+  }
+
+  // Ends the current phase: closes an open poll, otherwise moves to the next slide.
+  function endPhase(party) {
+    if (party.status !== "playing" || party.paused || !party.phaseEndsAt) return;
+    const slide = party.slides[party.slideIndex];
+    if (!slide) return;
+    if (slide.type === "party-poll" && !slide.revealed) slide.revealed = true;
+    else if (party.slideIndex < party.slides.length - 1) party.slideIndex += 1;
+    else return;
+    scheduleSlideTimer(party);
+    broadcast(party);
+  }
+
+  // Timers can be late or lost (a frozen instance, a restart): any read moves an overdue phase on.
+  function catchUp(party) {
+    if (party.phaseEndsAt && clock() >= Date.parse(party.phaseEndsAt)) endPhase(party);
   }
 
   function get(rawCode) {
@@ -219,6 +218,7 @@ export function createPartyStore({
       drop(code, party);
       return null;
     }
+    catchUp(party);
     return party;
   }
 
