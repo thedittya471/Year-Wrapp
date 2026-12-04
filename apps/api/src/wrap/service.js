@@ -64,6 +64,7 @@ async function collectPublicSnapshot(session, { username, year, window, maxRepos
  */
 export function createWrapService({ github, cache, config, log = () => {} }) {
   const inflight = new Map();
+  let blockedUntil = 0; // GitHub said "rate limited": skip upstream until its retry time instead of hammering it.
   const entryKey = (id, year, window, timeZone, viewingMonth, recap) => [id, year, recap ? "recap" : "story", timeZone, window.end.slice(0, 10), viewingMonth, SCOPE_VERSION, RULES_VERSION].join("|");
   const ok = (entry, extra) => ({ status: 200, body: { ...entry.wrap, releasedYears: config.releasedYears }, ...extra });
 
@@ -110,23 +111,31 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
       reasons: snapshot.coverage.filter((c) => c.state !== "complete").map((c) => `${c.source}:${c.reason ?? c.state}`) };
   }
 
-  async function getWrap({ username, year, window, timeZone, viewedAt = window.end, recap = false }) {
+  // limit(): optional upstream budget check, spent only when a lookup actually needs GitHub (not on hits or coalesced waits).
+  async function getWrap({ username, year, window, timeZone, viewedAt = window.end, recap = false, limit }) {
     const started = Date.now();
     const viewingMonth = viewedAt.slice(0, 7);
     const aliasId = cache.userId(username);
     const hit = aliasId && cache.get(entryKey(aliasId, year, window, timeZone, viewingMonth, recap));
     if (hit && !hit.stale) { log({ event: "wrap", cache: "hit", year, ms: Date.now() - started }); return ok(hit.value, { cache: "hit" }); }
 
+    const staleId = cache.userId(username, { allowStale: true });
+    const stale = staleId ? cache.get(entryKey(staleId, year, window, timeZone, viewingMonth, recap)) : null;
     const key = entryKey(username, year, window, timeZone, viewingMonth, recap);
     let work = inflight.get(key);
     const coalesced = Boolean(work);
     if (!work) {
+      const blocked = Date.now() < blockedUntil;
+      const gate = blocked ? null : (limit?.() ?? { ok: true });
+      if (blocked || !gate.ok) {
+        if (stale) { log({ event: "wrap", cache: "stale", kind: blocked ? "breaker" : "throttled", year }); return ok({ wrap: stale.value.wrap }, { cache: "stale" }); }
+        return blocked ? UNAVAILABLE(new Date(blockedUntil).toISOString())
+          : err(429, "RATE_LIMITED", "Too many requests. Please try again shortly.", { retryAt: gate.retryAt });
+      }
       work = collect({ username, year, window, timeZone, viewedAt, recap }).finally(() => inflight.delete(key));
       inflight.set(key, work);
     }
 
-    const staleId = cache.userId(username, { allowStale: true });
-    const stale = staleId ? cache.get(entryKey(staleId, year, window, timeZone, viewingMonth, recap)) : null;
     try {
       const out = await work;
       if (out.response) return out.response; // 400 pre-account etc.: never cached
@@ -146,6 +155,7 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
           ? err(404, "USER_NOT_FOUND", "We couldn't find that GitHub user.", { field: "username" })
           : err(400, "ORGANIZATION_HANDLE", "That's an organization. Enter a personal GitHub username.", { field: "username" });
       } else if (e instanceof GithubError) {
+        if (e.kind === "rate_limited") blockedUntil = Math.max(blockedUntil, e.retryAt ? Date.parse(e.retryAt) : Date.now() + 60_000);
         if (stale) { log({ event: "wrap", cache: "stale", kind: e.kind, year }); return ok({ wrap: stale.value.wrap }, { cache: "stale" }); }
         response = UNAVAILABLE(e.retryAt);
         log({ event: "wrap", kind: e.kind, year, ms: Date.now() - started });

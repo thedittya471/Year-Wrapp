@@ -118,6 +118,21 @@ describe("outcomes", () => {
     expect(tight.world.calls).toHaveLength(before);
   });
 
+  it("the global GitHub budget is spent only on cache misses", async () => {
+    const { get } = await start({ config: { throttle: { perIpPerMinute: 100, globalPerMinute: 1 } } });
+    okWrap(await get("?username=meera-builds"));
+    okWrap(await get("?username=meera-builds")); // cache hit: no budget needed
+    okErr(await get("?username=someone-else"), 429, "RATE_LIMITED");
+  });
+
+  it("after GitHub rate-limits, lookups skip upstream until the retry time", async () => {
+    const limited = await start({ world: fakeGithub({ graphql: () => new Response("", { status: 429, headers: { "retry-after": "90" } }) }), now: new Date().toISOString() });
+    okErr(await limited.get("?username=meera-builds"), 503, "UPSTREAM_UNAVAILABLE");
+    const before = limited.world.calls.length;
+    expect(okErr(await limited.get("?username=someone-else"), 503, "UPSTREAM_UNAVAILABLE").retryAt).toBeTruthy();
+    expect(limited.world.calls).toHaveLength(before);
+  });
+
   it("503 when GitHub rejects credentials or the quota is exhausted, with the retry time", async () => {
     const auth = await start({ world: fakeGithub({ graphql: () => new Response("", { status: 401 }) }) });
     okErr(await auth.get("?username=meera-builds"), 503, "UPSTREAM_UNAVAILABLE");

@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 
 const handle = (info, prefix) => `${prefix}-${info.project.name}`;
 
-test("wrapped party: create, join via link, auto-reel intro -> contributions -> 10s poll auto-reveal", async ({ browser }, info) => {
-  test.setTimeout(60_000);
+test("wrapped party: create, join via link, welcome -> contributions race -> 10s streak poll -> right/wrong -> streak rank", async ({ browser }, info) => {
+  test.setTimeout(90_000);
   const hostContext = await browser.newContext();
   const guestContext = await browser.newContext();
   const hostPage = await hostContext.newPage();
@@ -37,6 +37,9 @@ test("wrapped party: create, join via link, auto-reel intro -> contributions -> 
   await expect(hostPage.getByText("Squad Commits")).toHaveCount(0);
   await expect(hostPage.getByRole("button", { name: "Next Slide" })).toHaveCount(0);
 
+  await expect(hostPage.getByRole("heading", { name: "Together you made 2026 count" })).toBeVisible({ timeout: 10_000 });
+  await expect(hostPage.getByText("Active days")).toBeVisible();
+
   await expect(hostPage.getByRole("heading", { name: "Total Contributions" })).toBeVisible({ timeout: 10_000 });
   await expect(guestPage.getByRole("heading", { name: "Total Contributions" })).toBeVisible();
 
@@ -48,7 +51,11 @@ test("wrapped party: create, join via link, auto-reel intro -> contributions -> 
   await expect(hostPage.getByText("2 of 2 voted")).toBeVisible();
 
   await expect(hostPage.getByRole("heading", { name: new RegExp(`@${hostUser} took #1!`) })).toBeVisible({ timeout: 15_000 });
-  await expect(hostPage.getByText(/^Right:/)).toHaveCount(0);
+  await expect(hostPage.getByText("You got it right!")).toBeVisible();
+  await expect(guestPage.getByText(`Wrong! You picked @${guestUser}.`)).toBeVisible();
+  await expect(hostPage.getByRole("button", { name: /Download/ })).toHaveCount(0);
+
+  await expect(hostPage.getByRole("heading", { name: "Streak Leaderboard" })).toBeVisible({ timeout: 10_000 });
 
   await hostContext.close();
   await guestContext.close();

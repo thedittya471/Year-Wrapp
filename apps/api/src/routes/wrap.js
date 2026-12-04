@@ -7,23 +7,21 @@ const send = (res, status, error) => {
   return res.status(status).json({ error });
 };
 
-// limiters run first, before validation or any cache or GitHub work.
+// perIp runs first, before validation or any cache work; the global GitHub budget is spent only on cache misses.
 export function wrapRouter({ config, clock, getWrap, limiters }) {
   const router = Router();
   router.get("/api/wrap", async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     try {
-      for (const [name, key] of [["perIp", req.ip], ["global", "*"]]) {
-        const hit = limiters[name].hit(key);
-        if (!hit.ok) return send(res, 429, { code: "RATE_LIMITED", message: "Too many requests. Please try again shortly.", retryAt: hit.retryAt });
-      }
+      const hit = limiters.perIp.hit(req.ip);
+      if (!hit.ok) return send(res, 429, { code: "RATE_LIMITED", message: "Too many requests. Please try again shortly.", retryAt: hit.retryAt });
       const parsed = parseLookup(req.query, config.releasedYears);
       if (parsed.error) return send(res, 400, parsed.error);
       const { username, year } = parsed.value;
       const timeZone = parseTimeZone(req.query.tz);
       if (timeZone === false) return send(res, 400, { code: "INVALID_TIMEZONE", message: "Choose a valid time zone." });
       const now = new Date(clock());
-      const out = await getWrap({ recap: req.query.view === "recap", timeZone, username, year, window: computeWindow(year, now), viewedAt: now.toISOString(), releasedYears: config.releasedYears });
+      const out = await getWrap({ recap: req.query.view === "recap", timeZone, username, year, window: computeWindow(year, now), viewedAt: now.toISOString(), releasedYears: config.releasedYears, limit: () => limiters.global.hit("*") });
       return out.status === 200 ? res.json(out.body) : send(res, out.status, out.body.error);
     } catch (err) {
       next(err);

@@ -17,7 +17,14 @@ const server = createApp({ config }).listen(config.port, (error) => {
   }
   console.log(`API listening on port ${server.address().port}`);
 });
+// Outlive the load balancer's idle timeout so it never reuses a socket Node just closed (random 502s under load).
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => server.close(() => process.exit(0)));
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+    server.closeIdleConnections();
+    setTimeout(() => server.closeAllConnections(), 10_000).unref(); // open party event streams never go idle
+  });
 }

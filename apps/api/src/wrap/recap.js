@@ -117,51 +117,60 @@ export async function collectRecap(session, { username, year, window }) {
   const collection = profile.contributionsCollection;
   const start = from.slice(0, 10);
   const end = window.end.slice(0, 10);
-  const activity = window.empty ? { calendarSource: "public", ...calendarStats([]) } : await publicCalendarStats(session, profile.login, start, end)
-    .then((calendar) => ({ calendarSource: "public", ...calendar }))
-    .catch((error) => {
-      if (!(error instanceof GithubError)) throw error;
-      return {
-        calendarSource: "api",
-        ...calendarStats(collection.contributionCalendar.weeks.flatMap(({ contributionDays }) => contributionDays)
-          .filter(({ date }) => date >= start && date < end)),
-      };
-    });
+  const activityPromise = window.empty
+    ? Promise.resolve({ calendarSource: "public", ...calendarStats([]) })
+    : publicCalendarStats(session, profile.login, start, end)
+        .then((calendar) => ({ calendarSource: "public", ...calendar }))
+        .catch((error) => {
+          if (!(error instanceof GithubError)) throw error;
+          return {
+            calendarSource: "api",
+            ...calendarStats(collection.contributionCalendar.weeks.flatMap(({ contributionDays }) => contributionDays)
+              .filter(({ date }) => date >= start && date < end)),
+          };
+        });
 
-  const bytes = new Map();
-  const seen = new Set();
-  let stars = 0;
-  let page = profile.repositories;
-  for (;;) {
-    if (!page) throw new GithubError("bad_response");
-    for (const repo of page.nodes) {
-      if (seen.has(repo.id)) continue;
-      seen.add(repo.id);
-      stars += repo.stargazerCount;
-      if (repo.isFork) continue;
-      let languages = repo.languages;
-      while (languages) {
-        for (const { size, node } of languages.edges) {
-          if (size > 0) bytes.set(node.name, (bytes.get(node.name) ?? 0) + size);
+  const priorPromise = window.empty ? Promise.resolve(null) : previousCalendar(session, profile, year);
+
+  const reposPromise = (async () => {
+    const bytes = new Map();
+    const seen = new Set();
+    let stars = 0;
+    let page = profile.repositories;
+    for (;;) {
+      if (!page) throw new GithubError("bad_response");
+      for (const repo of page.nodes) {
+        if (seen.has(repo.id)) continue;
+        seen.add(repo.id);
+        stars += repo.stargazerCount;
+        if (repo.isFork) continue;
+        let languages = repo.languages;
+        while (languages) {
+          for (const { size, node } of languages.edges) {
+            if (size > 0) bytes.set(node.name, (bytes.get(node.name) ?? 0) + size);
+          }
+          const after = nextCursor(languages.pageInfo);
+          if (!after) break;
+          const { data, errors } = await session.graphql(LANGUAGES_QUERY, { id: repo.id, after });
+          if (errors.length || !data.node?.languages || data.node.isPrivate !== false) throw new GithubError("bad_response");
+          languages = data.node.languages;
         }
-        const after = nextCursor(languages.pageInfo);
-        if (!after) break;
-        const { data, errors } = await session.graphql(LANGUAGES_QUERY, { id: repo.id, after });
-        if (errors.length || !data.node?.languages || data.node.isPrivate !== false) throw new GithubError("bad_response");
-        languages = data.node.languages;
       }
+      const after = nextCursor(page.pageInfo);
+      if (!after) break;
+      page = (await load(after))?.repositories;
     }
-    const after = nextCursor(page.pageInfo);
-    if (!after) break;
-    page = (await load(after))?.repositories;
-  }
+    return { bytes, stars };
+  })();
+
+  const [activity, { bytes, stars }, maybePrior] = await Promise.all([activityPromise, reposPromise, priorPromise]);
 
   const ordered = [...bytes].sort(([a, x], [b, y]) => y - x || a.localeCompare(b, "en"));
   const totalBytes = ordered.reduce((sum, [, size]) => sum + size, 0);
   const other = ordered.slice(5).reduce((sum, [, size]) => sum + size, 0);
   const languages = ordered.slice(0, 5).map(([name, size]) => ({ name, percent: (100 * size) / totalBytes }));
   const asOf = new Date(Date.parse(window.end) - DAY_MS).toISOString().slice(0, 10);
-  const prior = activity.calendarSource === "public" ? await previousCalendar(session, profile, year) : null;
+  const prior = activity.calendarSource === "public" ? maybePrior : null;
   const title = `Your GitHub Wrap ${year}`;
   return {
     id: profile.id,

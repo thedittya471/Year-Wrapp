@@ -78,6 +78,7 @@ export function publicPartyView(party) {
             title: slide.title,
             question: slide.question,
             unit: slide.unit,
+            place: slide.place ?? 1,
             revealed: slide.revealed,
             votes: { ...slide.votes },
           };
@@ -124,6 +125,8 @@ export function createPartyStore({
   max = 500,
   ttlMs = 12 * 3600_000,
   maxMembers = 16,
+  maxStreamsPerParty = 64,
+  maxStreams = 5000,
   clock = Date.now,
   autoAdvance = true,
   timings = DEFAULT_REEL_TIMINGS,
@@ -137,25 +140,28 @@ export function createPartyStore({
     }
   }
 
-  function purgeExpired() {
-    const now = clock();
-    for (const [code, party] of parties) {
-      if (now >= party.expiresAt) {
-        clearTimer(party);
-        parties.delete(code);
-      }
-    }
-    while (parties.size >= max) {
-      const oldest = parties.keys().next().value;
-      if (!oldest) break;
-      clearTimer(parties.get(oldest));
-      parties.delete(oldest);
-    }
+  // Drops a party and ends its open event streams so sockets and keepalive timers don't outlive it.
+  function drop(code, party) {
+    clearTimer(party);
+    for (const res of party.subscribers) res.end?.();
+    party.subscribers.clear();
+    parties.delete(code);
   }
 
+  function purgeExpired() {
+    const now = clock();
+    for (const [code, party] of parties) if (now >= party.expiresAt) drop(code, party);
+  }
+  setInterval(purgeExpired, 60_000).unref?.();
+
   function broadcast(party) {
+    if (!party.subscribers.size) return;
     const payload = `event: party\ndata: ${JSON.stringify(publicPartyView(party))}\n\n`;
     for (const res of party.subscribers) {
+      if (res.writableEnded || res.destroyed) {
+        party.subscribers.delete(res);
+        continue;
+      }
       try {
         res.write(payload);
       } catch {
@@ -210,8 +216,7 @@ export function createPartyStore({
     const party = parties.get(code);
     if (!party) return null;
     if (clock() >= party.expiresAt) {
-      clearTimer(party);
-      parties.delete(code);
+      drop(code, party);
       return null;
     }
     return party;
@@ -230,8 +235,10 @@ export function createPartyStore({
     };
   }
 
+  // Returns null when full: live parties are never evicted to make room.
   function create({ partyName, year, wrap }) {
     purgeExpired();
+    if (parties.size >= max) return null;
     let code = generateCode();
     while (parties.has(code)) code = generateCode();
     const now = clock();
@@ -259,14 +266,20 @@ export function createPartyStore({
     return { party, member: host, hostToken: party.hostToken };
   }
 
-  function join(party, wrap) {
+  function canJoin(party, username) {
     if (party.status !== "lobby") return { error: { status: 400, code: "PARTY_ALREADY_STARTED", message: "This party has already started." } };
-    if (party.members.some((m) => m.username.toLowerCase() === wrap.username.toLowerCase())) {
-      return { error: { status: 400, code: "ALREADY_JOINED", field: "username", message: `@${wrap.username} is already in this party.` } };
+    if (party.members.some((m) => m.username.toLowerCase() === username.toLowerCase())) {
+      return { error: { status: 400, code: "ALREADY_JOINED", field: "username", message: `@${username} is already in this party.` } };
     }
     if (party.members.length >= party.maxMembers) {
       return { error: { status: 400, code: "PARTY_FULL", message: "This party is full." } };
     }
+    return { ok: true };
+  }
+
+  function join(party, wrap) {
+    const check = canJoin(party, wrap.username);
+    if (check.error) return check;
     const member = createMember(wrap, false, clock());
     party.members.push(member);
     party.expiresAt = clock() + ttlMs;
@@ -349,10 +362,14 @@ export function createPartyStore({
     return { party };
   }
 
+  // Returns null when the party or the process has too many open streams.
   function subscribe(party, res) {
+    let open = 0;
+    for (const p of parties.values()) open += p.subscribers.size;
+    if (party.subscribers.size >= maxStreamsPerParty || open >= maxStreams) return null;
     party.subscribers.add(res);
     return () => party.subscribers.delete(res);
   }
 
-  return { get, create, join, start, setSlide, togglePause, vote, reveal, restart, subscribe };
+  return { get, canJoin, create, join, start, setSlide, togglePause, vote, reveal, restart, subscribe };
 }

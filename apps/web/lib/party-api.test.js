@@ -40,5 +40,11 @@ describe("party-api", () => {
     });
     expect(offline.ok).toBe(false);
     expect(offline.error.kind).toBe("offline");
+
+    const aborted = await createParty({
+      username: "meera",
+      fetch: async () => { throw Object.assign(new Error("aborted"), { name: "AbortError" }); },
+    });
+    expect(aborted).toEqual({ ok: false, aborted: true });
   });
 });

@@ -479,23 +479,7 @@
   border: 2px solid var(--award-accent, #d9f875);
 }
 
-.trophyHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-}
 
-.trophyMedal {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--award-accent, #d9f875) 22%, var(--ground, #171b18));
-  border: 2px solid var(--award-accent, #d9f875);
-  color: var(--award-accent, #d9f875);
-}
 
 .stageFooter {
   display: flex;
@@ -511,4 +495,44 @@
 
 @media (prefers-reduced-motion: reduce) {
   .stageShell, .copyTip { transition: none; }
+}
+
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: start;
+  margin: 0;
+  padding: 10px 18px;
+  border-radius: 9999px;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+.verdict[data-outcome="right"] { background: #1ed760; color: #0b1a10; }
+.verdict[data-outcome="wrong"] { background: #ff5c6c; color: #1f0a0d; }
+.verdict[data-outcome="missed"] { background: color-mix(in srgb, var(--ink, #fff) 14%, transparent); color: var(--ink, #fff); }
+
+.bigTrophy {
+  position: relative;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  color: var(--award-accent, var(--pop, #d9f875));
+  background: radial-gradient(circle, color-mix(in srgb, var(--award-accent, #d9f875) 35%, transparent), transparent 70%);
+  box-shadow: 0 0 48px color-mix(in srgb, var(--award-accent, #d9f875) 45%, transparent);
+}
+.trophyBadge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--award-accent, #d9f875);
+  color: #141416;
 }

@@ -192,10 +192,12 @@ function buildRanking(members, metricKey, detailFn) {
     .sort((a, b) => b.value - a.value || a.username.localeCompare(b.username));
 }
 
-function buildPoll(id, title, question, metricKey, unit, members, { voteDurationMs, revealDurationMs, detailFn } = {}) {
+// place 1 asks who led; place 2 asks who came second (the next distinct value below the top).
+function buildPoll(id, title, question, metricKey, unit, members, { voteDurationMs, revealDurationMs, detailFn, place = 1 } = {}) {
   const ranking = buildRanking(members, metricKey, detailFn);
-  const topValue = ranking[0]?.value ?? 0;
-  const winners = topValue > 0 ? ranking.filter((r) => r.value === topValue).map((r) => r.username) : [];
+  const values = [...new Set(ranking.map((r) => r.value))].filter((v) => v > 0);
+  const target = values[place - 1];
+  const winners = target === undefined ? [] : ranking.filter((r) => r.value === target).map((r) => r.username);
   return {
     id,
     type: "party-poll",
@@ -203,6 +205,7 @@ function buildPoll(id, title, question, metricKey, unit, members, { voteDuration
     question,
     metricKey,
     unit,
+    place,
     revealed: false,
     votes: {},
     ranking,
@@ -214,24 +217,27 @@ function buildPoll(id, title, question, metricKey, unit, members, { voteDuration
 
 export const DEFAULT_REEL_TIMINGS = {
   introMs: 4500,
-  rankMs: 6000,
+  rankMs: 7000,
   voteMs: 10_000,
   revealMs: 5000,
-  peakMonthsMs: 6500,
   awardMs: 7000,
 };
 
+const rankSlide = (id, title, subtitle, unit, rows, durationMs) => ({ id, type: "party-rank", title, subtitle, unit, rows, durationMs });
+
+// Reel: welcome -> squad totals -> contributions race -> streak poll + rank -> busiest-month poll(s) + rank
+// -> stars rank -> one trophy per member -> finale (downloads live there).
 export function buildPartySlides(party, timings = DEFAULT_REEL_TIMINGS) {
   const { members, year, name } = party;
-  const totals = {
-    contributions: members.reduce((sum, m) => sum + m.stats.contributions, 0),
-    commits: members.reduce((sum, m) => sum + m.stats.commits, 0),
-    stars: members.reduce((sum, m) => sum + m.stats.stars, 0),
-    activeDays: members.reduce((sum, m) => sum + m.stats.activeDays, 0),
-  };
-
-  const hasStars = members.some((m) => m.stats.stars > 0);
+  const sum = (key) => members.reduce((total, m) => total + m.stats[key], 0);
+  const totals = { contributions: sum("contributions"), commits: sum("commits"), stars: sum("stars"), activeDays: sum("activeDays") };
   const awards = assignPartyAwards(members);
+  const poll = (id, title, question, metricKey, unit, opts) =>
+    buildPoll(id, title, question, metricKey, unit, members, { voteDurationMs: timings.voteMs, revealDurationMs: timings.revealMs, ...opts });
+  const streakDetail = (st) => st.streakStart ? `${st.streakStart} – ${st.streakEnd}` : "No streak";
+  const monthDetail = (st) => st.busiestMonth !== "—" ? `in ${st.busiestMonth}` : "No busy month";
+  const contributionRows = buildRanking(members, "contributions", (st) => `${st.activeDays} active days`)
+    .map((row) => ({ ...row, months: members.find((m) => m.id === row.memberId).stats.months }));
 
   return [
     {
@@ -243,62 +249,23 @@ export function buildPartySlides(party, timings = DEFAULT_REEL_TIMINGS) {
       durationMs: timings.introMs,
     },
     {
-      id: "rank-contributions",
-      type: "party-rank",
-      title: "Total Contributions",
-      subtitle: `How everyone stacked up in ${year}`,
-      unit: "contributions",
-      rows: buildRanking(members, "contributions", (st) => `${st.activeDays} active days`),
-      durationMs: timings.rankMs,
+      id: "party-welcome",
+      type: "party-intro",
+      variant: "totals",
+      title: `Together you made ${year} count`,
+      subtitle: "Squad totals",
+      totals,
+      durationMs: timings.introMs,
     },
-    buildPoll(
-      "poll-streak",
-      "Longest Streak",
-      `Who held the longest ${year} streak?`,
-      "streak",
-      "days",
-      members,
-      { voteDurationMs: timings.voteMs, revealDurationMs: timings.revealMs, detailFn: (st) => st.streakStart ? `${st.streakStart} – ${st.streakEnd}` : "" },
-    ),
-    {
-      id: "rank-streak",
-      type: "party-rank",
-      title: "Streak Leaderboard",
-      subtitle: "Longest consecutive contribution runs",
-      unit: "days",
-      rows: buildRanking(members, "streak", (st) => st.streakStart ? `${st.streakStart} – ${st.streakEnd}` : "No streak"),
-      durationMs: timings.rankMs,
-    },
-    buildPoll(
-      "poll-peak-month",
-      "Busiest Month",
-      "Who was the busiest in a single month?",
-      "peakMonthCount",
-      "contributions",
-      members,
-      { voteDurationMs: timings.voteMs, revealDurationMs: timings.revealMs, detailFn: (st) => st.busiestMonth !== "—" ? `in ${st.busiestMonth}` : "" },
-    ),
-    {
-      id: "peak-months",
-      type: "party-peak-months",
-      title: "Peak Month Breakdown",
-      subtitle: "Who was busiest in which month",
-      rows: members
-        .map((m) => ({
-          memberId: m.id,
-          username: m.username,
-          name: m.name,
-          avatarUrl: m.avatarUrl,
-          busiestMonth: m.stats.busiestMonth,
-          peakMonthCount: m.stats.peakMonthCount,
-          months: m.stats.months,
-        }))
-        .sort((a, b) => b.peakMonthCount - a.peakMonthCount || a.username.localeCompare(b.username)),
-      durationMs: timings.peakMonthsMs,
-    },
-    hasStars
-      ? buildPoll("poll-stars", "Most Stars", "Who collected the most repository stars?", "stars", "stars", members, { voteDurationMs: timings.voteMs, revealDurationMs: timings.revealMs })
-      : buildPoll("poll-commits", "Most Commits", `Who shipped the most commits in ${year}?`, "commits", "commits", members, { voteDurationMs: timings.voteMs, revealDurationMs: timings.revealMs }),
+    rankSlide("rank-contributions", "Total Contributions", `The ${year} race, month by month`, "contributions", contributionRows, timings.rankMs),
+    poll("poll-streak", "Longest Streak", `Who held the longest ${year} streak?`, "streak", "days", { detailFn: streakDetail }),
+    rankSlide("rank-streak", "Streak Leaderboard", "Longest consecutive contribution runs", "days", buildRanking(members, "streak", streakDetail), timings.rankMs),
+    poll("poll-peak-month", "Busiest Month", "Who had the busiest single month?", "peakMonthCount", "contributions", { detailFn: monthDetail }),
+    ...(members.length > 3
+      ? [poll("poll-peak-month-2", "Busiest Month · Runner-up", "Who had the second-busiest month?", "peakMonthCount", "contributions", { detailFn: monthDetail, place: 2 })]
+      : []),
+    rankSlide("rank-peak-month", "Busiest Month Leaderboard", "Most contributions in a single month", "contributions", buildRanking(members, "peakMonthCount", monthDetail), timings.rankMs),
+    rankSlide("rank-stars", "Most Stars", "Public repository stars collected", "stars", buildRanking(members, "stars"), timings.rankMs),
     ...members.map((m) => {
       const award = awards.get(m.id);
       const st = m.stats;

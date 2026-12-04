@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Award, Bookmark, Calendar, Check, Code2, Compass, Copy, Crown, Download, Flame,
-  Gem, GitFork, MoonStar, Radio, Rocket, Shield, Sparkles, Star, Trophy, Users, Zap,
+  Gem, GitFork, MoonStar, Radio, Rocket, Shield, Sparkles, Star, Trophy, Users, X, Zap,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -17,7 +17,7 @@ import CountUp from "./reactbits/CountUp.jsx";
 import styles from "./PartyExperience.module.css";
 
 const BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
-const MONTH_SHORT = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 const SLIDE_PALETTES = [
   { ground: "#171b18", ink: "#ffffff", pop: "#d9f875" },
@@ -101,7 +101,39 @@ function CopyAction({ label, value, ariaLabel }) {
   );
 }
 
-function PartyIntroSlide({ slide, members }) {
+function PartyIntroSlide({ slide, members, reduced }) {
+  if (slide.variant === "totals") {
+    const tiles = [
+      ["Contributions", slide.totals.contributions],
+      ["Commits", slide.totals.commits],
+      ["Active days", slide.totals.activeDays],
+      ["Stars", slide.totals.stars],
+    ];
+    return (
+      <div className={styles.slideCard}>
+        <p className={styles.kicker}>{slide.subtitle}</p>
+        <h2 className={styles.slideHeadline}>
+          <BlurText text={slide.title} animateBy="words" direction="bottom" effect="blur" trigger="load" delay={25} stepDuration={0.2} />
+        </h2>
+        <div className={styles.totalsGrid}>
+          {tiles.map(([label, value], idx) => (
+            <motion.div
+              key={label}
+              className={styles.statTile}
+              initial={reduced ? false : { opacity: 0, y: 16, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: reduced ? 0 : 0.45, delay: reduced ? 0 : 0.15 + idx * 0.12 }}
+            >
+              <strong className={styles.statValue}>
+                <CountUp from={reduced ? value : 0} to={value} duration={reduced ? 0 : 1.2} separator="," trigger="load" />
+              </strong>
+              <span className={styles.statLabel}>{label}</span>
+            </motion.div>
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={styles.slideCard}>
       <p className={styles.kicker}>Welcome · {slide.subtitle}</p>
@@ -125,44 +157,79 @@ function PartyIntroSlide({ slide, members }) {
   );
 }
 
+const RACE_MS = 4000;
+
+// 0 -> 1 over RACE_MS; 1 straight away with reduced motion.
+function useRaceProgress(reduced, key) {
+  const [t, setT] = useState(reduced ? 1 : 0);
+  useEffect(() => {
+    if (reduced) { setT(1); return undefined; }
+    setT(0);
+    const started = performance.now();
+    let frame;
+    const tick = (now) => {
+      const next = Math.min(1, (now - started) / RACE_MS);
+      setT(next);
+      if (next < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [reduced, key]);
+  return t;
+}
+
+// With monthly data, values grow month by month (so ranks can swap mid-race); otherwise all bars climb at one speed.
+function raceValue(row, t, maxVal) {
+  const total = row.months?.reduce((sum, v) => sum + v, 0) ?? 0;
+  if (!total) return Math.min(row.value, Math.round(t * maxVal));
+  const elapsed = t * 12;
+  const done = row.months.reduce((sum, v, i) => sum + v * Math.min(1, Math.max(0, elapsed - i)), 0);
+  return Math.round(row.value * (done / total));
+}
+
 function PartyRankSlide({ slide, reduced }) {
+  const t = useRaceProgress(reduced, slide.id);
   const maxVal = Math.max(1, ...slide.rows.map((r) => r.value));
+  const finalIndex = new Map(slide.rows.map((r, i) => [r.username, i]));
+  const racing = slide.rows.some((r) => r.months);
+  const live = slide.rows
+    .map((r) => ({ ...r, shown: raceValue(r, t, maxVal) }))
+    // ties go to whoever finishes lower, so the eventual leader overtakes on screen
+    .sort((x, y) => y.shown - x.shown || finalIndex.get(y.username) - finalIndex.get(x.username));
+  const finished = t >= 1;
   return (
     <div className={styles.slideCard}>
-      <p className={styles.kicker}>{slide.subtitle}</p>
+      <p className={styles.kicker}>
+        {slide.subtitle}{racing && ` · ${finished ? "Final" : MONTH_NAMES[Math.min(11, Math.floor(t * 12))]}`}
+      </p>
       <h2 className={styles.slideHeadline}>
         <BlurText text={slide.title} animateBy="words" direction="bottom" effect="blur" trigger="load" delay={25} stepDuration={0.2} />
       </h2>
-      <ol className={styles.rankList} aria-label={`${slide.title} ranking`}>
-        {slide.rows.map((entry, idx) => {
-          const pct = entry.value > 0 ? Math.max(6, Math.round((entry.value / maxVal) * 100)) : 2;
+      <ol className="sr-only" aria-label={`${slide.title} ranking`}>
+        {slide.rows.map((entry, idx) => (
+          <li key={entry.username}>#{idx + 1} {entry.name} (@{entry.username}): {entry.value.toLocaleString("en-US")} {slide.unit}</li>
+        ))}
+      </ol>
+      <ol className={styles.rankList} aria-hidden="true">
+        {live.map((entry, idx) => {
+          const pct = entry.shown > 0 ? Math.max(4, Math.round((entry.shown / maxVal) * 100)) : 2;
           return (
             <motion.li
               key={entry.username}
+              layout={!reduced}
               className={styles.rankRow}
-              data-winner={idx === 0 && entry.value > 0}
-              initial={reduced ? false : { opacity: 0, x: -16 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: reduced ? 0 : 0.42, delay: reduced ? 0 : idx * 0.1 }}
+              data-winner={finished && idx === 0 && entry.value > 0}
+              transition={{ layout: { type: "spring", stiffness: 380, damping: 32 } }}
             >
               <img className={styles.avatar} src={entry.avatarUrl} alt="" width="44" height="44" referrerPolicy="no-referrer" />
               <div className={styles.rankBarWrap}>
-                <div className={styles.memberName}>
-                  #{idx + 1} {entry.name} (@{entry.username})
-                </div>
+                <div className={styles.memberName}>#{idx + 1} {entry.name} (@{entry.username})</div>
                 {entry.detail && <div className={styles.memberHandle}>{entry.detail}</div>}
-                <span className={styles.rankTrack} aria-hidden="true">
-                  <motion.span
-                    className={styles.rankFill}
-                    initial={reduced ? { width: `${pct}%` } : { width: "0%" }}
-                    animate={{ width: `${pct}%` }}
-                    transition={{ duration: reduced ? 0 : 0.75, delay: reduced ? 0 : 0.12 + idx * 0.1 }}
-                  />
+                <span className={styles.rankTrack}>
+                  <span className={styles.rankFill} style={{ width: `${pct}%` }} />
                 </span>
               </div>
-              <strong>
-                <CountUp from={reduced ? entry.value : 0} to={entry.value} duration={reduced ? 0 : 0.75} separator="," trigger="load" /> {slide.unit}
-              </strong>
+              <strong>{entry.shown.toLocaleString("en-US")} {slide.unit}</strong>
             </motion.li>
           );
         })}
@@ -171,51 +238,30 @@ function PartyRankSlide({ slide, reduced }) {
   );
 }
 
-function PartyPeakMonthsSlide({ slide, reduced }) {
+function PollVerdict({ outcome, myVote, reduced }) {
+  if (!outcome) return null;
+  const right = outcome === "right";
+  const animate = reduced ? { opacity: 1 }
+    : right ? { opacity: 1, scale: [0.6, 1.15, 1] }
+    : { opacity: 1, scale: 1, x: [0, -12, 12, -8, 8, 0] };
   return (
-    <div className={styles.slideCard}>
-      <p className={styles.kicker}>{slide.subtitle}</p>
-      <h2 className={styles.slideHeadline}>
-        <BlurText text={slide.title} animateBy="words" direction="bottom" effect="blur" trigger="load" delay={25} stepDuration={0.2} />
-      </h2>
-      <ol className={styles.rankList} aria-label="Busiest month per builder">
-        {slide.rows.map((entry, idx) => {
-          const maxMonth = Math.max(1, ...(entry.months ?? [0]));
-          return (
-            <motion.li
-              key={entry.username}
-              className={styles.rankRow}
-              data-winner={idx === 0 && entry.peakMonthCount > 0}
-              initial={reduced ? false : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: reduced ? 0 : 0.38, delay: reduced ? 0 : idx * 0.09 }}
-            >
-              <img className={styles.avatar} src={entry.avatarUrl} alt="" width="44" height="44" referrerPolicy="no-referrer" />
-              <div className={styles.rankBarWrap}>
-                <div className={styles.memberName}>
-                  {entry.name} (@{entry.username}) · {entry.busiestMonth}
-                </div>
-                <div className={styles.sparkRow} aria-hidden="true">
-                  {(entry.months ?? []).map((val, mIdx) => (
-                    <span
-                      key={MONTH_SHORT[mIdx]}
-                      className={styles.sparkBar}
-                      data-peak={val === entry.peakMonthCount && val > 0}
-                      style={{ height: `${Math.max(10, Math.round((val / maxMonth) * 100))}%` }}
-                    />
-                  ))}
-                </div>
-              </div>
-              <strong>{entry.peakMonthCount.toLocaleString("en-US")} in {entry.busiestMonth}</strong>
-            </motion.li>
-          );
-        })}
-      </ol>
-    </div>
+    <motion.p
+      className={styles.verdict}
+      data-outcome={outcome}
+      role="status"
+      initial={reduced ? false : { opacity: 0, scale: 0.6 }}
+      animate={animate}
+      transition={{ duration: reduced ? 0 : 0.6, delay: reduced ? 0 : 0.25 }}
+    >
+      {right ? <Check size={22} aria-hidden="true" /> : outcome === "wrong" ? <X size={22} aria-hidden="true" /> : null}
+      <span>
+        {right ? "You got it right!" : outcome === "wrong" ? `Wrong! You picked @${myVote}.` : "You didn't vote this time."}
+      </span>
+    </motion.p>
   );
 }
 
-function PartyPollSlide({ slide, members, session, busy, remainingSec, onVote }) {
+function PartyPollSlide({ slide, members, session, busy, remainingSec, onVote, reduced }) {
   const myVote = session?.memberId ? slide.votes?.[session.memberId] : undefined;
   const totalVotes = Object.keys(slide.votes ?? {}).length;
   const voteCounts = useMemo(() => {
@@ -227,36 +273,36 @@ function PartyPollSlide({ slide, members, session, busy, remainingSec, onVote })
   }, [slide.votes]);
 
   if (slide.revealed) {
-    const maxVal = Math.max(1, ...(slide.ranking ?? []).map((r) => r.value));
+    const winners = slide.winners ?? [];
+    const outcome = !session?.memberId ? null : !myVote ? "missed" : winners.includes(myVote) ? "right" : "wrong";
+    const winnerRows = (slide.ranking ?? []).filter((r) => winners.includes(r.username));
     return (
       <div className={styles.slideCard}>
-        <p className={styles.kicker}>Results · {slide.title}</p>
+        <p className={styles.kicker}>The answer · {slide.title}</p>
         <h2 className={styles.slideHeadline}>
-          {slide.winners?.length
-            ? `${slide.winners.map((u) => `@${u}`).join(" & ")} took #1!`
-            : "Everyone tied at zero!"}
+          {winners.length ? `${winners.map((u) => `@${u}`).join(" & ")} took #${slide.place ?? 1}!` : "Nobody took it this time!"}
         </h2>
-        <ol className={styles.rankList} aria-label={`${slide.title} results`}>
-          {(slide.ranking ?? []).map((entry, idx) => {
-            const isWinner = slide.winners?.includes(entry.username);
-            const pct = maxVal > 0 ? Math.max(4, Math.round((entry.value / maxVal) * 100)) : 0;
-            return (
-              <li key={entry.username} className={styles.rankRow} data-winner={isWinner}>
-                <img className={styles.avatar} src={entry.avatarUrl} alt="" width="44" height="44" referrerPolicy="no-referrer" />
-                <div className={styles.rankBarWrap}>
-                  <div className={styles.memberName}>
-                    #{idx + 1} {entry.name} (@{entry.username})
-                  </div>
-                  {entry.detail && <div className={styles.memberHandle}>{entry.detail}</div>}
-                  <span className={styles.rankTrack} aria-hidden="true">
-                    <span className={styles.rankFill} style={{ width: `${pct}%` }} />
-                  </span>
-                </div>
-                <strong>{entry.value.toLocaleString("en-US")} {slide.unit}</strong>
-              </li>
-            );
-          })}
-        </ol>
+        <PollVerdict outcome={outcome} myVote={myVote} reduced={reduced} />
+        <ul className={styles.roster} aria-label="Poll answer">
+          {winnerRows.map((entry) => (
+            <motion.li
+              key={entry.username}
+              className={styles.memberCard}
+              initial={reduced ? false : { opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: reduced ? 0 : 0.4, delay: reduced ? 0 : 0.5 }}
+            >
+              <img className={styles.avatar} src={entry.avatarUrl} alt="" width="44" height="44" referrerPolicy="no-referrer" />
+              <div className={styles.memberMeta}>
+                <p className={styles.memberName}>{entry.name}</p>
+                <p className={styles.memberHandle}>
+                  {entry.value.toLocaleString("en-US")} {slide.unit}{entry.detail ? ` · ${entry.detail}` : ""}
+                </p>
+              </div>
+            </motion.li>
+          ))}
+        </ul>
+        <p className={styles.lead}>{(slide.rightVoters ?? []).length} of {members.length} guessed right.</p>
       </div>
     );
   }
@@ -308,43 +354,32 @@ function PartyPollSlide({ slide, members, session, busy, remainingSec, onVote })
   );
 }
 
-function PartyAwardSlide({ slide, partyName, year, reduced }) {
+function PartyAwardSlide({ slide, reduced }) {
   const Icon = TROPHY_ICONS[slide.award.trophy] ?? Trophy;
-  const [downloadUrl, setDownloadUrl] = useState(null);
-
-  useEffect(() => {
-    let url = null;
-    renderAwardPoster({ partyName, year, slide }, (blob) => {
-      if (!blob) return;
-      url = URL.createObjectURL(blob);
-      setDownloadUrl(url);
-    });
-    return () => {
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [partyName, year, slide]);
-
   return (
     <div className={styles.slideCard} style={{ "--award-accent": slide.award.accent }}>
-      <p className={styles.kicker}>Individual Trophy · @{slide.username}</p>
+      <p className={styles.kicker}>Trophy · @{slide.username}</p>
       <div className={styles.trophyStage}>
-        <div className={styles.trophyHeader}>
-          <motion.div
-            className={styles.trophyMedal}
-            aria-hidden="true"
-            initial={reduced ? false : { scale: 0.75, rotate: -10, opacity: 0 }}
-            animate={{ scale: 1, rotate: 0, opacity: 1 }}
-            transition={{ duration: reduced ? 0 : 0.5, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <Icon size={34} />
-          </motion.div>
-          <div>
-            <h2 className={styles.slideHeadline}>{slide.award.title}</h2>
-            <p className={styles.lead}>{slide.name} (@{slide.username}) · {slide.award.badge}</p>
-          </div>
-          <img className={styles.avatar} src={slide.avatarUrl} alt="" width="56" height="56" referrerPolicy="no-referrer" style={{ width: 56, height: 56, marginLeft: "auto" }} />
-        </div>
-        <p className={styles.lead}>{slide.award.tagline}</p>
+        <motion.div
+          className={styles.bigTrophy}
+          aria-hidden="true"
+          initial={reduced ? false : { scale: 0.2, rotate: -25, opacity: 0, y: 40 }}
+          animate={reduced ? { opacity: 1 } : { scale: [0.2, 1.2, 1], rotate: [-25, 8, 0], opacity: 1, y: 0 }}
+          transition={{ duration: reduced ? 0 : 0.9, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <Trophy size={72} />
+          <span className={styles.trophyBadge}><Icon size={24} /></span>
+        </motion.div>
+        <motion.div
+          initial={reduced ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduced ? 0 : 0.45, delay: reduced ? 0 : 0.6 }}
+          style={{ textAlign: "center" }}
+        >
+          <h2 className={styles.slideHeadline}>{slide.award.title}</h2>
+          <p className={styles.lead}>{slide.name} (@{slide.username}) · {slide.award.badge}</p>
+          <p className={styles.lead}>{slide.award.tagline}</p>
+        </motion.div>
         <div className={styles.totalsGrid}>
           {slide.highlights.map((item) => (
             <div key={item.label} className={styles.statTile}>
@@ -353,20 +388,26 @@ function PartyAwardSlide({ slide, partyName, year, reduced }) {
             </div>
           ))}
         </div>
-        {downloadUrl && (
-          <div className={styles.inviteRow}>
-            <a className={styles.primaryBtn} href={downloadUrl} download={`${slide.username}-party-award-${year}.png`}>
-              <Download size={18} aria-hidden="true" />
-              <span>Download Award PNG</span>
-            </a>
-          </div>
-        )}
       </div>
     </div>
   );
 }
 
-function PartyFinaleSlide({ slide, isHost, busy, onRestart }) {
+function downloadTrophy({ partyName, year, slide }) {
+  renderAwardPoster({ partyName, year, slide }, (blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${slide.username}-party-trophy-${year}.png`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+}
+
+function PartyFinaleSlide({ slide, slides, session, partyName, year, isHost, busy, onRestart }) {
+  const awardSlides = slides.filter((s) => s.type === "party-award");
+  const mine = awardSlides.find((s) => s.memberId === session?.memberId);
   return (
     <div className={styles.slideCard}>
       <p className={styles.kicker}>Wrapped Party Complete</p>
@@ -376,14 +417,31 @@ function PartyFinaleSlide({ slide, isHost, busy, onRestart }) {
           Best Poll Oracle: {slide.oracleWinners.map((u) => `@${u}`).join(" & ")}
         </p>
       )}
+      {mine && (
+        <div className={styles.inviteRow}>
+          <button type="button" className={styles.primaryBtn} onClick={() => downloadTrophy({ partyName, year, slide: mine })}>
+            <Download size={18} aria-hidden="true" />
+            <span>Download My Trophy</span>
+          </button>
+        </div>
+      )}
       <ul className={styles.roster} aria-label="All party awards">
-        {(slide.awards ?? []).map((entry) => (
+        {awardSlides.map((entry) => (
           <li key={entry.username} className={styles.memberCard}>
             <img className={styles.avatar} src={entry.avatarUrl} alt="" width="44" height="44" referrerPolicy="no-referrer" />
             <div className={styles.memberMeta}>
               <p className={styles.memberName}>{entry.award.title}</p>
               <p className={styles.memberHandle}>@{entry.username} · {entry.award.badge}</p>
             </div>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              aria-label={`Download @${entry.username}'s trophy`}
+              onClick={() => downloadTrophy({ partyName, year, slide: entry })}
+              style={{ marginLeft: "auto" }}
+            >
+              <Download size={16} aria-hidden="true" />
+            </button>
           </li>
         ))}
       </ul>
@@ -399,6 +457,47 @@ function PartyFinaleSlide({ slide, isHost, busy, onRestart }) {
   );
 }
 
+const LOADING_MILESTONES = [5, 18, 36, 58, 79, 93];
+
+function PartyLoading({ label, onCancel }) {
+  const heading = useRef(null);
+  const reduced = useReducedMotion();
+  const [percent, setPercent] = useState(LOADING_MILESTONES[0]);
+
+  useEffect(() => { heading.current?.focus(); }, []);
+
+  useEffect(() => {
+    if (reduced) {
+      setPercent(58);
+      return undefined;
+    }
+    const start = performance.now();
+    let rafId = 0;
+    const tick = (now) => {
+      const idx = Math.min(LOADING_MILESTONES.length - 1, Math.floor((now - start) / 480));
+      setPercent((curr) => Math.max(curr, LOADING_MILESTONES[idx]));
+      if (idx < LOADING_MILESTONES.length - 1) rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [reduced]);
+
+  return (
+    <section className="loading-screen" aria-labelledby="party-loading-heading">
+      <div className="launch-grain" aria-hidden="true" />
+      <div className="scanner-sweep" aria-hidden="true" />
+      <h1 ref={heading} id="party-loading-heading" tabIndex={-1} className="loading-sr-heading">
+        {label}
+      </h1>
+      <div className="loading-stage" role="status" aria-live="polite" aria-label={`${label}, ${percent}%`}>
+        <p className="loading-percent">{percent}%</p>
+      </div>
+      <p className={styles.lead}>{label}</p>
+      <button type="button" className="loading-cancel" onClick={onCancel}>Cancel</button>
+    </section>
+  );
+}
+
 export default function PartyExperience({ initialCode = "" }) {
   const [party, setParty] = useState(null);
   const [session, setSession] = useState(null);
@@ -408,7 +507,12 @@ export default function PartyExperience({ initialCode = "" }) {
   const [joinName, setJoinName] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [loadingLabel, setLoadingLabel] = useState(null);
+  const [optimisticVote, setOptimisticVote] = useState(null);
+  const requestCtrl = useRef(null);
   const reduced = useReducedMotion();
+
+  useEffect(() => () => requestCtrl.current?.abort(), []);
 
   useEffect(() => {
     if (initialCode) return;
@@ -417,11 +521,24 @@ export default function PartyExperience({ initialCode = "" }) {
     if (codeParam) setJoinCode(codeParam.toUpperCase());
   }, [initialCode]);
 
+  const cancelPending = useCallback(() => {
+    requestCtrl.current?.abort();
+    requestCtrl.current = null;
+    setLoadingLabel(null);
+    setBusy(false);
+  }, []);
+
   const loadExisting = useCallback(async (code) => {
     if (!code) return;
+    requestCtrl.current?.abort();
+    const ctrl = new AbortController();
+    requestCtrl.current = ctrl;
     setBusy(true);
-    const out = await getParty({ baseUrl: BASE_URL, code });
+    setLoadingLabel(`Opening party ${code.toUpperCase()}…`);
+    const out = await getParty({ baseUrl: BASE_URL, code, signal: ctrl.signal });
+    if (out.aborted) return;
     setBusy(false);
+    setLoadingLabel(null);
     if (!out.ok) {
       setError(out.error.message);
       return;
@@ -444,21 +561,35 @@ export default function PartyExperience({ initialCode = "" }) {
       code: party.code,
       onParty: (next) => {
         setParty(next);
+        setOptimisticVote(null);
+      },
+      onError: () => {
+        getParty({ baseUrl: BASE_URL, code: party.code }).then((res) => {
+          if (res.ok) setParty(res.data.party);
+        });
       },
     });
   }, [party?.code]);
 
   async function handleCreate(event) {
     event.preventDefault();
-    if (!hostName.trim() || busy) return;
+    const clean = hostName.trim().replace(/^@/, "");
+    if (!clean || busy) return;
+    requestCtrl.current?.abort();
+    const ctrl = new AbortController();
+    requestCtrl.current = ctrl;
     setBusy(true);
     setError(null);
+    setLoadingLabel(`Creating party for @${clean}…`);
     const out = await createParty({
       baseUrl: BASE_URL,
-      username: hostName.trim(),
+      username: clean,
       partyName: partyTitle.trim() || undefined,
+      signal: ctrl.signal,
     });
+    if (out.aborted) return;
     setBusy(false);
+    setLoadingLabel(null);
     if (!out.ok) {
       setError(out.error.message);
       return;
@@ -474,11 +605,18 @@ export default function PartyExperience({ initialCode = "" }) {
   async function handleJoin(event) {
     event.preventDefault();
     const targetCode = (party?.code || joinCode).trim().toUpperCase();
-    if (!targetCode || !joinName.trim() || busy) return;
+    const clean = joinName.trim().replace(/^@/, "");
+    if (!targetCode || !clean || busy) return;
+    requestCtrl.current?.abort();
+    const ctrl = new AbortController();
+    requestCtrl.current = ctrl;
     setBusy(true);
     setError(null);
-    const out = await joinParty({ baseUrl: BASE_URL, code: targetCode, username: joinName.trim() });
+    setLoadingLabel(`Joining party as @${clean}…`);
+    const out = await joinParty({ baseUrl: BASE_URL, code: targetCode, username: clean, signal: ctrl.signal });
+    if (out.aborted) return;
     setBusy(false);
+    setLoadingLabel(null);
     if (!out.ok) {
       setError(out.error.message);
       return;
@@ -505,16 +643,24 @@ export default function PartyExperience({ initialCode = "" }) {
   }
 
   async function handleVote(slideId, targetUsername) {
-    if (!party || !session?.memberToken || busy) return;
-    setBusy(true);
+    if (!party || !session?.memberToken) return;
+    setOptimisticVote({ slideId, targetUsername });
     const out = await voteParty({ baseUrl: BASE_URL, code: party.code, memberToken: session.memberToken, slideId, targetUsername });
-    setBusy(false);
-    if (!out.ok) setError(out.error.message);
-    else setParty(out.data.party);
+    if (!out.ok) {
+      setOptimisticVote(null);
+      setError(out.error.message);
+    } else {
+      setParty(out.data.party);
+    }
   }
 
+  // Hooks before any early return, so the hook order never changes between renders.
   const activeIndex = party?.slideIndex ?? 0;
   const { remainingSec, progressPct } = useReelClock(party?.phaseEndsAt, party?.phaseDurationMs, Boolean(party?.paused));
+
+  if (loadingLabel) {
+    return <PartyLoading label={loadingLabel} onCancel={cancelPending} />;
+  }
 
   if (party?.status === "playing") {
     const slide = party.slides[activeIndex] ?? party.slides[0];
@@ -552,23 +698,29 @@ export default function PartyExperience({ initialCode = "" }) {
               transition={{ duration: reduced ? 0 : 0.35 }}
               style={{ width: "100%", display: "grid", justifyItems: "center" }}
             >
-              {slide.type === "party-intro" && <PartyIntroSlide slide={slide} members={party.members} />}
+              {slide.type === "party-intro" && <PartyIntroSlide slide={slide} members={party.members} reduced={reduced} />}
               {slide.type === "party-rank" && <PartyRankSlide slide={slide} reduced={reduced} />}
-              {slide.type === "party-peak-months" && <PartyPeakMonthsSlide slide={slide} reduced={reduced} />}
               {slide.type === "party-poll" && (
                 <PartyPollSlide
-                  slide={slide}
+                  slide={optimisticVote?.slideId === slide.id && session?.memberId
+                    ? { ...slide, votes: { ...slide.votes, [session.memberId]: optimisticVote.targetUsername } }
+                    : slide}
                   members={party.members}
                   session={session}
                   busy={busy}
                   remainingSec={remainingSec}
                   onVote={handleVote}
+                  reduced={reduced}
                 />
               )}
-              {slide.type === "party-award" && <PartyAwardSlide slide={slide} partyName={party.name} year={party.year} reduced={reduced} />}
+              {slide.type === "party-award" && <PartyAwardSlide slide={slide} reduced={reduced} />}
               {slide.type === "party-finale" && (
                 <PartyFinaleSlide
                   slide={slide}
+                  slides={party.slides}
+                  session={session}
+                  partyName={party.name}
+                  year={party.year}
                   isHost={isHost}
                   busy={busy}
                   onRestart={() => runHostAction(() => restartParty({ baseUrl: BASE_URL, code: party.code, hostToken: session.hostToken }))}

@@ -41,6 +41,8 @@ export function createApp(deps = {}) {
   const limiters = {
     perIp: createLimiter({ limit: config.throttle.perIpPerMinute, clock: ms }),
     global: createLimiter({ limit: config.throttle.globalPerMinute, clock: ms }),
+    partyPerIp: createLimiter({ limit: Math.max(240, config.throttle.perIpPerMinute * 8), clock: ms }),
+    partyGlobal: createLimiter({ limit: Math.max(3000, config.throttle.globalPerMinute * 10), clock: ms }),
   };
   const partyStore = deps.partyStore ?? createPartyStore({ clock: ms });
   app.use(wrapRouter({ config, clock, getWrap, limiters }));

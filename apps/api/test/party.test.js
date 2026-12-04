@@ -61,14 +61,19 @@ describe("party slides & awards", () => {
     expect(awards.get("m2").id).toBe("stargazer");
 
     const slides = buildPartySlides({ name: "Squad", year: 2026, members });
+    expect(slides.map((s) => s.id).slice(0, 8)).toEqual([
+      "party-intro", "party-welcome", "rank-contributions", "poll-streak", "rank-streak",
+      "poll-peak-month", "rank-peak-month", "rank-stars",
+    ]);
     expect(slides.map((s) => s.type)).toEqual([
+      "party-intro",
       "party-intro",
       "party-rank",
       "party-poll",
       "party-rank",
       "party-poll",
-      "party-peak-months",
-      "party-poll",
+      "party-rank",
+      "party-rank",
       "party-award",
       "party-award",
       "party-award",
@@ -80,9 +85,33 @@ describe("party slides & awards", () => {
     expect(awardSlides.map((s) => s.username)).toEqual(["alice", "bob", "cara"]);
   });
 
+  it("adds a runner-up poll for the busiest month only when more than 3 people are in the party", () => {
+    const member = (username, peak, i) => ({ id: `m${i}`, username, name: username, avatarUrl: "a", isHost: i === 0,
+      stats: extractMemberStats(makeWrap(username, { months: [peak, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] })) });
+    const three = [member("a", 50, 0), member("b", 40, 1), member("c", 30, 2)];
+    expect(buildPartySlides({ name: "S", year: 2026, members: three }).some((s) => s.id === "poll-peak-month-2")).toBe(false);
+    const four = [...three, member("d", 50, 3)];
+    const slides = buildPartySlides({ name: "S", year: 2026, members: four });
+    const ids = slides.map((s) => s.id);
+    expect(ids.indexOf("poll-peak-month-2")).toBe(ids.indexOf("poll-peak-month") + 1);
+    expect(slides.find((s) => s.id === "poll-peak-month").winners).toEqual(["a", "d"]);
+    const runnerUp = slides.find((s) => s.id === "poll-peak-month-2");
+    expect(runnerUp).toMatchObject({ place: 2, winners: ["b"] });
+    expect(slides.find((s) => s.id === "rank-contributions").rows[0].months).toHaveLength(12);
+  });
+
+  it("refuses new parties and streams when full instead of evicting live ones", () => {
+    const store = createPartyStore({ max: 1, maxStreamsPerParty: 1 });
+    const first = store.create({ partyName: "One", year: 2026, wrap: makeWrap("alice", { commits: 1, streak: 1 }) });
+    expect(store.create({ partyName: "Two", year: 2026, wrap: makeWrap("bob", { commits: 1, streak: 1 }) })).toBeNull();
+    expect(store.get(first.party.code)).toBe(first.party);
+    expect(store.subscribe(first.party, { write() {} })).toBeTypeOf("function");
+    expect(store.subscribe(first.party, { write() {} })).toBeNull();
+  });
+
   it("auto-advances slides, auto-reveals polls, and respects pause", async () => {
     const store = createPartyStore({
-      timings: { introMs: 25, rankMs: 25, voteMs: 30, revealMs: 25, peakMonthsMs: 25, awardMs: 25 },
+      timings: { introMs: 25, rankMs: 25, voteMs: 30, revealMs: 25, awardMs: 25 },
     });
     const { party, hostToken, member: alice } = store.create({
       partyName: "Fast Reel",
@@ -94,17 +123,20 @@ describe("party slides & awards", () => {
     expect(party.slideIndex).toBe(0);
     await new Promise((r) => setTimeout(r, 70));
     expect(party.slideIndex).toBeGreaterThanOrEqual(2);
-    store.setSlide(party, hostToken, 2);
+    store.setSlide(party, hostToken, 3);
     store.vote(party, alice.token, "poll-streak", "bob");
     store.vote(party, bob.token, "poll-streak", "alice");
     await new Promise((r) => setTimeout(r, 45));
-    expect(party.slides[2].revealed).toBe(true);
+    expect(party.slides[3].revealed).toBe(true);
     store.togglePause(party, hostToken);
     expect(party.paused).toBe(true);
     const pausedSlide = party.slideIndex;
     await new Promise((r) => setTimeout(r, 45));
     expect(party.slideIndex).toBe(pausedSlide);
+    expect(store.canJoin(party, "alice").error.code).toBe("PARTY_ALREADY_STARTED");
     store.restart(party, hostToken);
+    expect(store.canJoin(party, "alice").error.code).toBe("ALREADY_JOINED");
+    expect(store.canJoin(party, "cara").ok).toBe(true);
   });
 });
 
