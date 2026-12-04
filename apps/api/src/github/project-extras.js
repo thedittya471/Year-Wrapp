@@ -1,12 +1,25 @@
 import { GithubError } from "./client.js";
 
+const pathOf = (repo) => `/repos/${repo.fullName.split("/").map(encodeURIComponent).join("/")}`;
+
+export async function listProjectReleases(session, repo) {
+  let valid = true;
+  const page = await session.restPaged(`${pathOf(repo)}/releases`, { per_page: 100 }, {
+    pick: (body) => {
+      if (Array.isArray(body)) return body;
+      valid = false;
+      return [];
+    },
+  });
+  return valid ? page : { ...page, complete: false };
+}
+
 export async function collectProjectExtras(session, snapshot) {
   const start = Date.parse(snapshot.window.start);
   const end = Date.parse(snapshot.window.end);
   const owned = snapshot.repos.filter((repo) => repo.ownerId === snapshot.profile.id && !repo.fork && Date.parse(repo.createdAt) < end);
   const commits = snapshot.activities.filter(({ kind }) => kind === "commit_authored");
   const repo = owned.find((item) => snapshot.activities.some(({ repoId }) => repoId === item.id));
-  const pathOf = (repo) => `/repos/${repo.fullName.split("/").map(encodeURIComponent).join("/")}`;
   const ownCommits = repo ? commits.filter(({ repoId }) => repoId === repo.id) : [];
   const readme = ownCommits.length >= 2
     ? await session.rest(`${pathOf(repo)}/readme`, { ref: ownCommits.at(-1).artifactId.split(":").at(-1) }).catch((error) => {
@@ -18,9 +31,7 @@ export async function collectProjectExtras(session, snapshot) {
   for (const project of owned) {
     let page;
     try {
-      page = await session.restPaged(`${pathOf(project)}/releases`, { per_page: 100 }, {
-        pick: (body) => Array.isArray(body) ? body : [],
-      });
+      page = await listProjectReleases(session, project);
     } catch (error) {
       if (!(error instanceof GithubError)) throw error;
       if (["budget", "auth", "rate_limited"].includes(error.kind)) break;

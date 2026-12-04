@@ -24,16 +24,29 @@ export function formatPercent(value) {
   return value > 0 && value < 0.01 ? "<0.01%" : `${Number(value.toFixed(2))}%`;
 }
 
-function recapSlides({ year, summary }) {
+export function wrapArchetypes({ main, additional = [], bonus, tier } = {}) {
+  const archetypes = new Map();
+  for (let entry of [main, ...additional, bonus, tier].filter(Boolean)) {
+    if (entry.title === "Night Owl") entry = { ...entry, title: "Midnight Menace" };
+    if (tier && (entry === tier || entry.title === "The Steady Builder")) {
+      entry = { title: "The Steady Builder", proof: `${tier.title}. ${tier.proof}` };
+    }
+    if (!archetypes.has(entry.title)) archetypes.set(entry.title, entry);
+  }
+  return [...archetypes.values()];
+}
+
+function recapSlides({ year, summary, archetypes }) {
   const { month, weekday } = contributionPeaks(summary);
   const stat = (id, chapter, text, data = {}) => ({ id, chapter, text, receiptIds: [], stat: true, ...data });
   const peakData = ({ count, names }) => ({
     ...(count > 0 && { metric: { value: count, label: count === 1 ? "contribution" : "contributions" } }),
     ...(names.length ? { highlight: names.join(" · ") } : { caption: "No contributions this year yet." }),
   });
+  const earned = wrapArchetypes(archetypes);
   return [
     stat("intro", "opening", `Your GitHub Wrap ${year}`, { visual: "calendar" }),
-    stat("profile", "achievements", `Let’s go, ${summary.name}!`, { avatarUrl: summary.avatarUrl }),
+    stat("profile", "achievements", `Let’s go, ${summary.name}!`, { avatarUrl: summary.avatarUrl, ...(earned.length && { archetypes: earned }) }),
     stat("streak", "season", "Longest contribution streak", {
       metric: { value: summary.streak, label: summary.streak === 1 ? "day in a row" : "days in a row" },
       ...(summary.streakStart && { caption: `${SHORT_DATE.format(new Date(summary.streakStart))} – ${SHORT_DATE.format(new Date(summary.streakEnd))}` }),
@@ -81,13 +94,8 @@ function activityScenes({ activity, archetypes, asOf, year }) {
   const add = (id, chapter, text, data) => {
     scenes.push({ id: `stats-${id}`, chapter, text, receiptIds: [], stat: true, ...data });
   };
-  const { main, additional = [], bonus, tier } = archetypes ?? {};
-  const badges = [
-    ...[main, ...additional].filter(Boolean).map((badge) => ({ ...badge, kind: "main" })),
-    ...(bonus ? [{ ...bonus, kind: "bonus" }] : []),
-    ...(tier ? [{ ...tier, kind: "tier" }] : []),
-  ];
-  if (badges.length) add("achievements", "achievements", "Your archetypes", { badges });
+  const earned = wrapArchetypes(archetypes);
+  if (earned.length) add("achievements", "achievements", "Your archetypes", { archetypes: earned });
 
   const { activeDays, activeWeeks, cadence, counts, firstCommit, firstRelease, languageCount, languages = [], topRepos = [] } = activity ?? {};
   const milestone = ({ date, repo, title, url }, label) => ({
@@ -119,9 +127,11 @@ function activityScenes({ activity, archetypes, asOf, year }) {
     caption: "Counted from the primary languages of repositories you worked in.",
   });
   const topLanguages = languages.filter(({ repositories }) => repositories > 0).slice(0, 3);
+  const languageRepos = topLanguages.reduce((total, { repositories }) => total + repositories, 0);
   if (topLanguages.length) add("languages", "languages", "Your top languages.", {
-    ranking: topLanguages.map(({ name, repositories }) => ({ name, detail: `${repositories} public ${repositories === 1 ? "repo" : "repos"}` })),
-    caption: "Ranked by how many repositories listed each as their primary language.",
+    languageShares: topLanguages.map(({ name, repositories }) => ({ name, percent: 100 * repositories / languageRepos })),
+    languageLabel: "Languages by share of repositories shown",
+    caption: "Share of repositories among the primary languages shown.",
   });
   if (counts?.pr_merged > 0) add("prs-merged", "activity", "Your merged pull requests.", {
     metric: { value: counts.pr_merged, label: "Public PRs merged" },

@@ -1,15 +1,18 @@
 import { validateWrap } from "@wrap/contracts";
 import { collectCollaboration } from "../github/collaboration.js";
+import { collectArchetypeEvidence } from "../github/archetype-evidence.js";
 import { GithubError } from "../github/client.js";
 import { collectProjects } from "../github/projects.js";
 import { collectProjectExtras } from "../github/project-extras.js";
 import { discover, ProfileError } from "../github/discover.js";
 import { describeArchetype } from "./catalog.js";
+import { UNDEFINED_ARCHETYPE } from "./archetypes.js";
 import { summarizeActivity } from "./analytics.js";
 import { buildSnapshot, isComplete, RULES_VERSION, SCOPE_VERSION } from "./snapshot.js";
 import { collectRecap } from "./recap.js";
 import { selectStory } from "./select-story.js";
 import { beforeAccount } from "./window.js";
+import { ARCHETYPE_LOOKUP_LIMITS } from "../config.js";
 
 const err = (status, code, message, extra = {}) => ({ status, body: { error: { code, message, ...extra } } });
 const UNAVAILABLE = (retryAt) => err(503, "UPSTREAM_UNAVAILABLE", "GitHub isn't responding right now. Please try again shortly.", retryAt ? { retryAt } : {});
@@ -18,7 +21,7 @@ const yearBeforeAccount = (year) => ({ response: err(400, "YEAR_BEFORE_ACCOUNT",
 const dayBefore = (iso) => new Date(Date.parse(iso) - 86_400_000).toISOString().slice(0, 10);
 const label = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-export function serializeWrap(snapshot, window, { viewedAt, timeZone } = {}) {
+export function serializeWrap(snapshot, window, { viewedAt, timeZone, thresholds } = {}) {
   const story = window.empty
     ? { route: "quiet", defaultCardId: null, cards: [], receipts: [], scenes: [{ id: "s1", visual: "calendar", text: `${snapshot.year} has only just started. Check back tomorrow for your first day.`, receiptIds: [] }] }
     : selectStory(snapshot, viewedAt);
@@ -32,13 +35,13 @@ export function serializeWrap(snapshot, window, { viewedAt, timeZone } = {}) {
       : { state: "partial", label: "Some public activity could not be fully checked" },
     route: story.route, scenes: story.scenes,
     activity,
-    archetypes: describeArchetype(snapshot, activity),
+    archetypes: describeArchetype(snapshot, activity, { timeZone, thresholds }),
     cards: story.cards.map(({ id, title, proof, receiptIds }) => ({ id, title, proof, receiptIds })),
     defaultCardId: story.defaultCardId, receipts: story.receipts,
   };
 }
 
-async function collectPublicSnapshot(session, { username, year, window, maxRepos }) {
+async function collectPublicSnapshot(session, { username, year, window, maxRepos, timeZone, extras = true }) {
   const discovery = await discover(session, { username, window });
   if (beforeAccount(window, discovery.profile.createdAt)) return null;
 
@@ -47,11 +50,11 @@ async function collectPublicSnapshot(session, { username, year, window, maxRepos
     return { failed: e.reason };
   });
   const [projects, collaboration] = await Promise.all([
-    guard(collectProjects(session, { ...discovery, window, maxRepos })),
+    guard(collectProjects(session, { ...discovery, window, maxRepos, timeZone })),
     guard(collectCollaboration(session, { ...discovery, window })),
   ]);
   const snapshot = buildSnapshot({ year, window, collectedAt: new Date().toISOString(), discovery, projects, collaboration });
-  if (!window.empty) await collectProjectExtras(session, snapshot);
+  if (extras && !window.empty) await collectProjectExtras(session, snapshot);
   return snapshot;
 }
 
@@ -65,22 +68,45 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
   const ok = (entry, extra) => ({ status: 200, body: { ...entry.wrap, releasedYears: config.releasedYears }, ...extra });
 
   async function collect({ username, year, window, timeZone, viewedAt, recap }) {
-    const session = github.lookup();
+    const sessions = [];
+    const lookup = (limits) => {
+      const session = github.lookup(limits);
+      sessions.push(session);
+      return session;
+    };
+    const session = lookup();
+    const stats = () => ({ requests: sessions.reduce((total, item) => total + item.stats().requests, 0) });
+    const thresholds = config.archetypeThresholds;
+    const inputs = { username, year, window, timeZone, maxRepos: config.github.maxRepos };
+    const withEvidence = async (snapshot) => {
+      if (!snapshot || window.empty) return snapshot;
+      snapshot.archetypeEvidence = await collectArchetypeEvidence(lookup(ARCHETYPE_LOOKUP_LIMITS), snapshot, undefined, thresholds);
+      return snapshot;
+    };
     if (recap) {
-      const result = await collectRecap(session, { username, year, window });
+      const [result, snapshot] = await Promise.all([
+        collectRecap(session, inputs),
+        window.empty ? null : collectPublicSnapshot(lookup(), { ...inputs, extras: false }).then(withEvidence).catch((error) => {
+          if (!(error instanceof GithubError || error instanceof ProfileError)) throw error;
+          return null;
+        }),
+      ]);
       if (!result) return yearBeforeAccount(year);
       const { id, login, wrap } = result;
+      wrap.archetypes = snapshot ? describeArchetype(snapshot, summarizeActivity(snapshot, timeZone), { timeZone, thresholds })
+        : { main: UNDEFINED_ARCHETYPE };
       if (!validateWrap({ ...wrap, releasedYears: [year] }).ok) throw new GithubError("bad_response");
       const reasons = wrap.summary.calendarSource === "api" ? ["calendar:public_profile_unavailable"]
         : wrap.summary.previousCalendar === null ? ["calendar:previous_year_unavailable"] : [];
-      return { id, login, entry: { wrap, complete: reasons.length === 0 }, stats: session.stats(), reasons };
+      if (!window.empty && (!snapshot || !isComplete(snapshot))) reasons.push("archetypes:partial");
+      return { id, login, entry: { wrap, complete: reasons.length === 0 }, stats: stats(), reasons };
     }
-    const snapshot = await collectPublicSnapshot(session, { username, year, window, maxRepos: config.github.maxRepos });
+    const snapshot = await withEvidence(await collectPublicSnapshot(session, inputs));
     if (!snapshot) return yearBeforeAccount(year);
-    const wrap = serializeWrap(snapshot, window, { viewedAt, timeZone });
+    const wrap = serializeWrap(snapshot, window, { viewedAt, timeZone, thresholds });
     const check = validateWrap({ ...wrap, releasedYears: [year] });
     if (!check.ok) { log({ event: "invalid_wrap", problems: check.errors.length }); return { response: err(500, "INTERNAL_ERROR", "Something went wrong building this recap.") }; }
-    return { id: snapshot.profile.id, login: snapshot.profile.login, entry: { wrap, complete: isComplete(snapshot) }, stats: session.stats(),
+    return { id: snapshot.profile.id, login: snapshot.profile.login, entry: { wrap, complete: isComplete(snapshot) }, stats: stats(),
       reasons: snapshot.coverage.filter((c) => c.state !== "complete").map((c) => `${c.source}:${c.reason ?? c.state}`) };
   }
 

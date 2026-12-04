@@ -76,6 +76,9 @@ export function createFakeGithub(state = { outage: false }, demoDate = "") {
       if (login.startsWith("ghost")) return json({ data: { repositoryOwner: null } });
       if (login.startsWith("acme")) return json({ data: { repositoryOwner: { __typename: "Organization", id: "O_1", login, url: "u" } } });
       const { query, variables } = JSON.parse(init.body);
+      if (query.includes("query WrapMerges")) {
+        return json({ data: { authored: { issueCount: 0 }, merges: { issueCount: 0, nodes: [], pageInfo: { hasNextPage: false } } } });
+      }
       if (query.includes("query WrapLanguages")) {
         if (variables.after !== "languages-next") throw new Error("Unexpected language cursor");
         return json({ data: { node: { isPrivate: false, languages: {
@@ -132,6 +135,9 @@ export function createFakeGithub(state = { outage: false }, demoDate = "") {
     if (u.pathname.endsWith("/commits")) {
       if (login.startsWith("quiet-")) return json([]);
       const commit = (sha, date, msg) => ({ sha, author: { node_id: id }, commit: { message: msg, author: { date } } });
+      if (/^meera-(desktop|mobile)$/.test(login)) {
+        return json(Array.from({ length: 50 }, (_, i) => commit(`refactor-${i}`, "2026-07-12T10:00:00Z", i < 30 ? "Refactor the map" : "Add a map marker")));
+      }
       if (octoberRun || login === "october-builder") {
         const commits = Array.from({ length: 16 }, (_, i) => {
           const day = String(i + 4).padStart(2, "0");

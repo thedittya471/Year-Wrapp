@@ -50,7 +50,8 @@ function fromGraphql(r, checkedAt) {
 function repoFromRest(r, checkedAt) {
   if (r.private !== false || (r.visibility && r.visibility !== "public")) return null;
   return { id: r.node_id, ownerId: r.owner.node_id, fullName: r.full_name, url: r.html_url, visibility: "public", fork: r.fork,
-    defaultBranch: r.default_branch ?? null, license: license(r.license?.spdx_id), licenseCheckedAt: checkedAt, createdAt: r.created_at, pushedAt: r.pushed_at, language: r.language ?? null };
+    defaultBranch: r.default_branch ?? null, license: license(r.license?.spdx_id), licenseCheckedAt: checkedAt, createdAt: r.created_at,
+    pushedAt: r.pushed_at, updatedAt: r.updated_at, archived: r.archived, language: r.language ?? null };
 }
 
 /** session = github client lookup(). Returns { profile, restricted, repos, candidates, ownedRepoIds, coverage }. */

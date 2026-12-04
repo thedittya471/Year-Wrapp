@@ -79,18 +79,6 @@
   --color-poster-ground: #10151d;
   --color-shadow-deep: rgba(8, 10, 20, 0.5);
   --color-shadow-card: rgba(0, 0, 0, 0.45);
-  --color-metal-bronze-edge: #824633;
-  --color-metal-bronze-glint: #ffd5a9;
-  --color-metal-bronze-face: #f7d0ae;
-  --color-metal-bronze-ink: #4b2a1f;
-  --color-metal-silver-edge: #587281;
-  --color-metal-silver-glint: #f2fcff;
-  --color-metal-silver-face: #cedeeb;
-  --color-metal-silver-ink: #243d52;
-  --color-metal-gold-edge: #975712;
-  --color-metal-gold-glint: #fff1b0;
-  --color-metal-gold-face: #f6d38a;
-  --color-metal-gold-ink: #5f3606;
   --color-error: #ff98a1;
 
   --font-display: "Unbounded", "SpotifyMixUITitleVariable", "SpotifyMixUITitle", system-ui, sans-serif;

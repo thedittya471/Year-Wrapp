@@ -14,11 +14,19 @@ function fakeGithub(over = {}) {
     commits: () => json([
       { sha: "a1", author: { node_id: "U_meera" }, commit: { message: "Add map", author: { date: "2026-07-12T10:00:00Z" } } },
       { sha: "b2", author: { node_id: "U_meera" }, commit: { message: "Add search", author: { date: "2026-08-20T10:00:00Z" } } }]),
-    repos: () => json(sample("owned-repos")), gate: null, calls: [], ...over };
-  w.fetch = async (url) => {
+    repos: () => json(sample("owned-repos")), gate: null, calls: [], queries: [], ...over };
+  w.fetch = async (url, init) => {
     const u = new URL(url);
     w.calls.push(u.pathname);
-    if (u.pathname === "/graphql") { if (w.gate) await w.gate; return w.graphql(); }
+    if (u.pathname === "/graphql") {
+      const { query } = JSON.parse(init.body);
+      w.queries.push(query);
+      if (query.includes("query WrapMerges")) {
+        return json({ data: { authored: { issueCount: 0 }, merges: { issueCount: 0, nodes: [], pageInfo: { hasNextPage: false } } } });
+      }
+      if (w.gate) await w.gate;
+      return w.graphql();
+    }
     if (u.pathname === "/search/issues") return w.search();
     if (u.pathname.endsWith("/commits")) return w.commits();
     if (u.pathname.endsWith("/repos")) return w.repos();
@@ -141,7 +149,8 @@ describe("cache and budget", () => {
     release();
     const [a, b] = await both;
     okWrap(a); okWrap(b);
-    expect(world.calls.filter((p) => p === "/graphql")).toHaveLength(1);
+    expect(world.queries).toHaveLength(2);
+    expect(new Set(world.queries).size).toBe(2);
   });
 
   it("a hit avoids recollection and still reports current released years", async () => {

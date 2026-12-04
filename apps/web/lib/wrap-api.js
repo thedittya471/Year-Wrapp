@@ -10,10 +10,11 @@ const isAbort = (e) => e?.name === "AbortError";
  * error.kind: "offline" | "malformed" | "api" (api errors carry code, message, field?, retryAt?, status).
  * Success and failure payloads are validated separately, so one can never pass as the other.
  */
-export async function fetchWrap({ baseUrl = "", username, year, recap = false, signal, fetch = globalThis.fetch }) {
+export async function fetchWrap({ baseUrl = "", username, year, timeZone, recap = false, signal, fetch = globalThis.fetch }) {
   const params = new URLSearchParams({ username });
   if (recap) params.set("view", "recap");
   if (year != null) params.set("year", String(year));
+  if (timeZone) params.set("tz", timeZone);
   const apiBase = baseUrl.replace(/\/+$/, "");
   let res;
   let body;
@@ -45,7 +46,8 @@ export function createLookup({ baseUrl, recap, fetch, onState }) {
       controller = new AbortController();
       const selection = { username, year };
       onState({ status: "loading", ...selection });
-      const out = await fetchWrap({ baseUrl, username, year, recap, signal: controller.signal, fetch });
+      const timeZone = typeof window === "undefined" ? undefined : new Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const out = await fetchWrap({ baseUrl, username, year, timeZone, recap, signal: controller.signal, fetch });
       if (out.aborted || id !== latest) return;
       onState(out.ok
         ? { status: "ready", ...selection, wrap: out.wrap }

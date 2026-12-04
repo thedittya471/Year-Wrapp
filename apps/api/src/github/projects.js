@@ -1,4 +1,5 @@
 import { GithubError } from "./client.js";
+import { commitThemes } from "../wrap/archetypes.js";
 
 const MAX_ORIGINS = 5; // most recent older owned repos kept as flashbacks / quiet-year context
 
@@ -20,12 +21,17 @@ function creditsAiCoauthor(message) {
  * Returns { artifacts, activities, origins, coverage }. Commits are default-branch, author-filtered,
  * and window-filtered locally by author date. Unlinked or mismatched authors are omitted.
  */
-export async function collectProjects(session, { profile, repos, candidates, ownedRepoIds, window, maxRepos = 20 }) {
+export async function collectProjects(session, { profile, repos, candidates, ownedRepoIds, window, timeZone, maxRepos = 20 }) {
   const byId = new Map(repos.map((r) => [r.id, r]));
   const artifacts = new Map();
   const activities = [];
   const origins = [];
   const problems = [];
+  const boundaryCommits = new Map();
+  const commitWindow = timeZone ? {
+    start: new Date(Date.parse(window.start) - 86_400_000).toISOString(),
+    end: new Date(Date.parse(window.end) + 86_400_000).toISOString(),
+  } : window;
 
   // Owned repo creation is its own action. A fork's creation says nothing about authorship.
   const owned = ownedRepoIds.map((id) => byId.get(id)).filter((r) => r && !r.fork);
@@ -43,7 +49,7 @@ export async function collectProjects(session, { profile, repos, candidates, own
 
   // Commits
   const recentlyPushed = owned
-    .filter((repo) => repo.defaultBranch && repo.pushedAt >= window.start)
+    .filter((repo) => repo.defaultBranch && repo.pushedAt >= commitWindow.start)
     .sort((a, b) => b.pushedAt.localeCompare(a.pushedAt));
   const targets = [...new Set([...candidates.commits, ...recentlyPushed.map((repo) => repo.id)])]
     .map((id) => byId.get(id)).filter(Boolean);
@@ -52,7 +58,7 @@ export async function collectProjects(session, { profile, repos, candidates, own
 
   for (const repo of inspect) {
     const [ownerName, name] = repo.fullName.split("/");
-    const params = { author: profile.login, since: window.start, until: window.end, per_page: 100 };
+    const params = { author: profile.login, since: commitWindow.start, until: commitWindow.end, per_page: 100 };
     if (repo.defaultBranch) params.sha = repo.defaultBranch;
     let out;
     try {
@@ -68,14 +74,21 @@ export async function collectProjects(session, { profile, repos, candidates, own
     if (!out.complete) problems.push({ reason: out.reason, repoIds: [repo.id] });
     for (const c of out.items) {
       const at = c.commit?.author?.date;
-      if (!c.sha || !at || c.author?.node_id !== profile.id) continue; // ambiguous attribution
-      const when = new Date(at).toISOString();
-      if (!inWindow(window, when)) continue;
+      if (!c.sha || !at || c.author?.node_id !== profile.id || c.author.type === "Bot" || c.author.login?.endsWith("[bot]")) continue;
+      const timestamp = Date.parse(at);
+      if (!Number.isFinite(timestamp)) continue;
+      const when = new Date(timestamp).toISOString();
       const id = `${repo.id}:${c.sha}`;
+      if (!inWindow(window, when)) {
+        if (timeZone && inWindow(commitWindow, when)) boundaryCommits.set(id, { occurredAt: when });
+        continue;
+      }
       if (artifacts.has(id)) continue; // duplicate SHA
-      const message = c.commit.message ?? "";
+      const message = typeof c.commit.message === "string" ? c.commit.message : "";
       artifacts.set(id, { id, kind: "commit", repoId: repo.id, actorId: profile.id, url: `${repo.url}/commit/${c.sha}`,
-        title: title(message), ...(creditsAiCoauthor(message) && { aiCoauthor: true }) });
+        title: title(message), sha: c.sha, merge: Array.isArray(c.parents) ? c.parents.length > 1 : undefined,
+        ...(typeof c.commit.message === "string" && { themes: commitThemes(message) }),
+        ...(creditsAiCoauthor(message) && { aiCoauthor: true }) });
       activities.push({ artifactId: id, repoId: repo.id, kind: "commit_authored", occurredAt: when, subjectId: profile.id });
     }
   }
@@ -84,5 +97,5 @@ export async function collectProjects(session, { profile, repos, candidates, own
   const coverage = [problems.length
     ? { source: "projects", scope: "default-branch commits", state: "incomplete", reason: [...new Set(problems.map((p) => p.reason))].join(","), repoIds: [...new Set(problems.flatMap((p) => p.repoIds))] }
     : { source: "projects", scope: "default-branch commits", state: "complete" }];
-  return { artifacts: [...artifacts.values()], activities, origins, coverage };
+  return { artifacts: [...artifacts.values()], activities, origins, coverage, boundaryCommits: [...boundaryCommits.values()] };
 }

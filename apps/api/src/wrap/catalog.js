@@ -1,5 +1,6 @@
 // Versioned card and scene copy. Plain text only; values are inserted as text, never as HTML.
 // Bump RULES_VERSION in snapshot.js when anything here changes.
+import { qualifyArchetypes, UNDEFINED_ARCHETYPE } from "./archetypes.js";
 
 const FMT = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 export const day = (iso) => FMT.format(new Date(iso));
@@ -52,9 +53,9 @@ export const ITEM_VISUAL = { repo_created: "repo", commit_authored: "repo", pr_o
 export const HOOK_PLAIN = (year, partialYear) => `Your ${year} on GitHub${partialYear ? ", so far" : ""}.`;
 
 // Initial cutoffs. Keep these fixed within the edition after calibration.
-export const ACHIEVEMENT_TIERS = [["Gold", 32], ["Silver", 16], ["Bronze", 8]];
+const CONSISTENCY_LEVELS = [["Gold", 32], ["Silver", 16], ["Bronze", 8]];
 
-export function describeArchetype(snapshot, activity) {
+export function describeArchetype(snapshot, activity, { timeZone, thresholds } = {}) {
   const repoOwners = new Map(snapshot.repos.map(({ id, ownerId }) => [id, ownerId]));
   const collaboration = new Set(snapshot.activities
     .filter(({ kind, repoId }) => kind === "review_submitted" || (kind === "pr_merged" && repoOwners.get(repoId) !== snapshot.profile.id))
@@ -75,31 +76,29 @@ export function describeArchetype(snapshot, activity) {
   const creditsAi = latestProject && snapshot.artifacts?.some(({ kind, repoId, aiCoauthor }) =>
     kind === "commit" && repoId === latestProject.id && aiCoauthor);
   const describe = (title, proof) => ({ title, proof });
-  const archetypes = [];
+  const archetypes = qualifyArchetypes(snapshot, activity, timeZone, thresholds);
+  const legacy = (id, title, proof, confidence, support) => {
+    archetypes.push({ id, badge: describe(title, proof), confidence, support, coverage: snapshot.restricted ? .8 : 1 });
+  };
   if (creditsAi || burst) {
-    archetypes.push(describe("Vibe Coder", "I just know it"));
+    legacy("vibe-coder", "Vibe Coder", "I just know it", 63, 1);
   }
   const commitThreshold = 100;
   const busyRepos = [...commitsByRepo.values()].filter((count) => count > commitThreshold).length;
   if (busyRepos >= 2) {
-    archetypes.push(describe("Commit Spammer", `You authored more than ${commitThreshold} observed commits in each of ${busyRepos} repositories.`));
+    legacy("commit-spammer", "Commit Spammer", `You authored more than ${commitThreshold} observed commits in each of ${busyRepos} repositories.`, 62, busyRepos);
   }
   if (collaboration.size >= 4 && collaboration.size * 3 >= activity.activeDays) {
-    archetypes.push(describe("The Collaborator", `You reviewed work or landed changes in other repositories on ${collaboration.size} observed days.`));
+    legacy("collaborator", "The Collaborator", `You reviewed work or landed changes in other repositories on ${collaboration.size} observed days.`, 61, collaboration.size);
   }
-  if (activity.activeWeeks >= 8) {
-    archetypes.push(describe("The Steady Builder", `We observed contributions in ${activity.activeWeeks} different weeks.`));
+  const level = CONSISTENCY_LEVELS.find(([, threshold]) => activity.activeWeeks >= threshold);
+  if (level) {
+    legacy("steady-builder", "The Steady Builder", `${level[0]} consistency across ${activity.activeWeeks} observed active weeks.`, 60, activity.activeWeeks);
   }
-  const [main, ...additional] = archetypes.slice(0, 3);
-  const tier = ACHIEVEMENT_TIERS.find(([, threshold]) => activity.activeWeeks >= threshold);
-  const rhythm = activity.rhythm;
-  const bonus = rhythm?.commitDays >= 12 && rhythm.nightDays * 5 >= rhythm.commitDays * 3
-    ? describe("Night Owl", `On ${rhythm.nightDays} of ${rhythm.commitDays} observed commit days, you authored a commit between 10 p.m. and 5 a.m. (${rhythm.timeZone}).`)
-    : null;
+  archetypes.sort((a, b) => b.confidence - a.confidence || b.support - a.support || b.coverage - a.coverage || a.id.localeCompare(b.id, "en"));
+  const [main, ...additional] = archetypes.slice(0, 5).map(({ badge }) => badge);
   return {
-    ...(main && { main }),
+    main: main ?? UNDEFINED_ARCHETYPE,
     ...(additional.length && { additional }),
-    ...(bonus && { bonus }),
-    ...(tier && { tier: describe(`${tier[0]} Consistency`, `Earned by contributing in at least ${tier[1]} weeks. We observed ${activity.activeWeeks}.`) }),
   };
 }

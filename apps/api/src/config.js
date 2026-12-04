@@ -1,7 +1,9 @@
 import { parseReleasedYears } from "./wrap/window.js";
+import { parseArchetypeThresholds } from "./wrap/archetypes.js";
 
 // Per-lookup GitHub budget. Provisional until measured in task 2.10.
 export const GITHUB_LIMITS = { maxRequests: 60, maxPages: 5, maxRepos: 32, deadlineMs: 24000, requestTimeoutMs: 8000 };
+export const ARCHETYPE_LOOKUP_LIMITS = { maxRequests: 180, deadlineMs: 8000 };
 
 // Cache and throttle bounds. Provisional until measured in task 2.10.
 export const CACHE_LIMITS = { max: 500, ttlMs: 6 * 3600_000, incompleteTtlMs: 5 * 60_000 };
@@ -29,7 +31,14 @@ export function loadConfig(env = process.env, now = new Date()) {
 
   const githubToken = env.GITHUB_TOKEN;
   if (!githubToken) problems.push("GITHUB_TOKEN is required");
+  let archetypeThresholds;
+  try {
+    archetypeThresholds = parseArchetypeThresholds(env.ARCHETYPE_THRESHOLDS);
+  } catch {
+    problems.push("ARCHETYPE_THRESHOLDS must be a JSON object with valid archetype threshold overrides");
+  }
 
   if (problems.length) throw new Error(`Invalid configuration: ${problems.join("; ")}`);
-  return { port, trustProxy: env.TRUST_PROXY === "1" ? 1 : false, frontendOrigins, githubToken, releasedYears, github: GITHUB_LIMITS, cache: CACHE_LIMITS, throttle: THROTTLE_LIMITS };
+  return { port, trustProxy: env.TRUST_PROXY === "1" ? 1 : false, frontendOrigins, githubToken, releasedYears, archetypeThresholds,
+    github: GITHUB_LIMITS, cache: CACHE_LIMITS, throttle: THROTTLE_LIMITS };
 }
