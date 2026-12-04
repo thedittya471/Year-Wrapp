@@ -1,6 +1,8 @@
 import express from "express";
 import { loadConfig } from "./config.js";
 import { createGithubClient } from "./github/client.js";
+import { createPartyStore } from "./party/store.js";
+import { partyRouter } from "./routes/party.js";
 import { wrapRouter } from "./routes/wrap.js";
 import { createCache, createLimiter } from "./wrap/cache.js";
 import { createWrapService } from "./wrap/service.js";
@@ -22,7 +24,12 @@ export function createApp(deps = {}) {
     const origin = req.get("origin");
     res.vary("Origin");
     if (origin && config.frontendOrigins.includes(origin)) {
-      res.set({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET", "Access-Control-Max-Age": "600" });
+      res.set({
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Max-Age": "600",
+      });
     }
     return req.method === "OPTIONS" ? res.sendStatus(204) : next();
   });
@@ -35,7 +42,9 @@ export function createApp(deps = {}) {
     perIp: createLimiter({ limit: config.throttle.perIpPerMinute, clock: ms }),
     global: createLimiter({ limit: config.throttle.globalPerMinute, clock: ms }),
   };
+  const partyStore = deps.partyStore ?? createPartyStore({ clock: ms });
   app.use(wrapRouter({ config, clock, getWrap, limiters }));
+  app.use(partyRouter({ config, clock, getWrap, limiters, store: partyStore }));
   app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
     console.error("unhandled error", err.name);
     res.status(500).json({ error: { code: "INTERNAL_ERROR", message: "Something went wrong." } });

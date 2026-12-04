@@ -144,6 +144,18 @@ html {
   min-width: 0;
 }
 
+.launch-party-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+
+.launch-party-row .note {
+  flex: 1 1 14rem;
+}
+
 .launch h1 {
   min-width: 0;
   max-width: 15ch;

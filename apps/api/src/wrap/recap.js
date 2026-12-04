@@ -9,6 +9,10 @@ const RECAP_QUERY = `query WrapRecap($login: String!, $from: DateTime!, $to: Dat
     ... on User {
       name avatarUrl createdAt
       contributionsCollection(from: $from, to: $to) @include(if: $calendar) {
+        totalCommitContributions
+        totalPullRequestContributions
+        totalPullRequestReviewContributions
+        totalIssueContributions
         contributionCalendar { weeks { contributionDays { date contributionCount } } }
       }
       repositories(first: 50, after: $after, ownerAffiliations: [OWNER], privacy: PUBLIC, orderBy: {field: CREATED_AT, direction: ASC}) {
@@ -170,6 +174,10 @@ export async function collectRecap(session, { username, year, window }) {
         name: profile.name?.trim() || profile.login, avatarUrl: profile.avatarUrl,
         ...activity, previousCalendar: prior,
         stars, languages, otherPercent: other ? (100 * other) / totalBytes : 0,
+        ...(Number.isSafeInteger(collection?.totalCommitContributions) && { commits: collection.totalCommitContributions }),
+        ...(Number.isSafeInteger(collection?.totalPullRequestContributions) && { pullRequests: collection.totalPullRequestContributions }),
+        ...(Number.isSafeInteger(collection?.totalPullRequestReviewContributions) && { reviews: collection.totalPullRequestReviewContributions }),
+        ...(Number.isSafeInteger(collection?.totalIssueContributions) && { issues: collection.totalIssueContributions }),
       },
       scenes: [{ id: "intro", visual: "calendar", text: title, receiptIds: [] }],
       cards: [], receipts: [], defaultCardId: null,

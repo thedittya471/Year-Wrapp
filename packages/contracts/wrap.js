@@ -20,7 +20,19 @@ export const ERROR_CODES = [
   "RATE_LIMITED", // 429, retryAt when known
   "UPSTREAM_UNAVAILABLE", // 503, retryAt when known
   "INTERNAL_ERROR", // 500
+  "INVALID_PARTY_CODE",
+  "INVALID_PARTY_NAME",
+  "PARTY_NOT_FOUND",
+  "PARTY_FULL",
+  "PARTY_ALREADY_STARTED",
+  "ALREADY_JOINED",
+  "HOST_ONLY",
+  "INVALID_MEMBER",
+  "INVALID_SLIDE",
+  "POLL_CLOSED",
+  "INVALID_TARGET",
 ];
+export { PARTY_SLIDE_TYPES, PARTY_STATUSES, validateParty } from "./party.js";
 
 const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStr = (v) => typeof v === "string" && v.length > 0;
@@ -198,7 +210,7 @@ export function validateError(e) {
   if (!isObj(err)) return { ok: false, errors: ["body must be { error: {...} }"] };
   if (!ERROR_CODES.includes(err.code)) errors.push("unknown error code");
   if (!isStr(err.message)) errors.push("message required");
-  if (err.field !== undefined && !["username", "year"].includes(err.field)) errors.push("field must be username or year");
+  if (err.field !== undefined && !["username", "year", "code", "partyName"].includes(err.field)) errors.push("field must be username, year, code, or partyName");
   if (err.retryAt !== undefined && !isDateTime(err.retryAt)) errors.push("retryAt must be an ISO date-time");
   return { ok: errors.length === 0, errors };
 }

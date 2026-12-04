@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Download, GitCommitHorizontal, GitFork } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { createLookup } from "../lib/wrap-api.js";
+import PartyExperience from "./PartyExperience.jsx";
 import StoryPlayer from "./StoryPlayer.jsx";
 import ThermalWave from "./ThermalWave.jsx";
 import WrappedCardPack from "./WrappedCardPack.jsx";
@@ -128,7 +129,12 @@ export default function WrapExperience() {
   const [input, setInput] = useState("");
   const [state, setState] = useState({ status: "idle" });
   const [questionIndex, setQuestionIndex] = useState(0);
+  const [partyCode, setPartyCode] = useState(null);
   const field = useRef(null);
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("party");
+    if (code) setPartyCode(code.toUpperCase());
+  }, []);
   const showWrap = useRef(null);
   const restoreFocus = useRef(false);
   const settleTimer = useRef(null);
@@ -174,6 +180,10 @@ export default function WrapExperience() {
       event.preventDefault();
       field.current.focus();
     }
+  }
+
+  if (partyCode) {
+    return <PartyExperience initialCode={partyCode} />;
   }
 
   if (state.status === "loading") {
@@ -235,6 +245,10 @@ export default function WrapExperience() {
                 </button>
               </div>
             )}
+            <div className="launch-party-row">
+              <a className="band-cta" href="/party">Start a Wrapped Party</a>
+              <span className="note">Compare stats, vote live, and award trophies with friends.</span>
+            </div>
           </div>
 
           <div className="launch-stage">
