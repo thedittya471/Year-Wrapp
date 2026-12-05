@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { validateParty } from "@wrap/contracts";
 import { createApp } from "../src/app.js";
-import { CACHE_LIMITS, GITHUB_LIMITS, THROTTLE_LIMITS } from "../src/config.js";
+import { GITHUB_LIMITS, STORE_LIMITS, THROTTLE_LIMITS } from "../src/config.js";
 import { createPartyStore } from "../src/party/store.js";
 import { assignPartyAwards, buildPartySlides, extractMemberStats } from "../src/party/slides.js";
 
@@ -170,7 +170,7 @@ async function startPartyServer() {
       githubToken: "t",
       releasedYears: [2026],
       github: GITHUB_LIMITS,
-      cache: CACHE_LIMITS,
+      store: STORE_LIMITS,
       throttle: { ...THROTTLE_LIMITS, perIpPerMinute: 1000, globalPerMinute: 1000 },
     },
     clock: () => new Date("2026-11-28T12:00:00Z"),

@@ -1,6 +1,6 @@
 import { GithubError } from "../github/client.js";
 import { ProfileError } from "../github/discover.js";
-import { beforeAccount } from "./window.js";
+import { beforeAccount, wrapCutoff } from "./window.js";
 
 const LANGUAGES = "edges { size node { name } } pageInfo { hasNextPage endCursor }";
 const RECAP_QUERY = `query WrapRecap($login: String!, $from: DateTime!, $to: DateTime!, $after: String, $calendar: Boolean!) {
@@ -84,8 +84,9 @@ async function publicCalendarStats(session, login, start, end) {
   return calendarStats(readPublicDays(html, start, end));
 }
 
+// Last year over the same span (January 1 through November 30), so the comparison is like for like.
 async function previousCalendar(session, profile, year) {
-  const end = `${year}-01-01`;
+  const end = new Date(wrapCutoff(year - 1)).toISOString().slice(0, 10);
   if (profile.createdAt.slice(0, 10) >= end) return calendarStats([]);
   try {
     return await publicCalendarStats(session, profile.login, `${year - 1}-01-01`, end);

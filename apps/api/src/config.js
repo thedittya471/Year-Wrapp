@@ -4,8 +4,9 @@ import { parseArchetypeThresholds } from "./wrap/archetypes.js";
 // Per-lookup GitHub budget. Provisional until measured in task 2.10.
 export const GITHUB_LIMITS = { maxRequests: 60, maxPages: 5, maxRepos: 32, deadlineMs: 24000, requestTimeoutMs: 8000 };
 
-// Cache and throttle bounds. Provisional until measured in task 2.10.
-export const CACHE_LIMITS = { max: 500, ttlMs: 6 * 3600_000, incompleteTtlMs: 5 * 60_000 };
+// Wraps kept in process when MONGODB_URI is not set, and throttle bounds. Provisional until measured in task 2.10.
+// A stored incomplete wrap is rebuilt at most this often, so permanently partial profiles do not call GitHub on every visit.
+export const STORE_LIMITS = { memoryMax: 500, incompleteRetryMs: 3600_000 };
 export const THROTTLE_LIMITS = { perIpPerMinute: 30, globalPerMinute: 300 };
 
 // Reads configuration leniently: nothing here throws. Bad or missing values fall back to defaults.
@@ -31,6 +32,14 @@ export function loadConfig(env = process.env, now = new Date()) {
     archetypeThresholds = parseArchetypeThresholds(undefined);
   }
 
-  return { port, trustProxy: env.TRUST_PROXY === "1" ? 1 : false, frontendOrigins, githubToken, releasedYears, archetypeThresholds,
-    github: GITHUB_LIMITS, cache: CACHE_LIMITS, throttle: THROTTLE_LIMITS };
+  // Optional: without a valid mongodb:// or mongodb+srv:// URI, wraps are stored in process and lost on restart.
+  let mongodbUri = env.MONGODB_URI || null;
+  try {
+    if (mongodbUri && !["mongodb:", "mongodb+srv:"].includes(new URL(mongodbUri).protocol)) mongodbUri = null;
+  } catch {
+    mongodbUri = null;
+  }
+
+  return { port, trustProxy: env.TRUST_PROXY === "1" ? 1 : false, frontendOrigins, githubToken, releasedYears, archetypeThresholds, mongodbUri,
+    github: GITHUB_LIMITS, store: STORE_LIMITS, throttle: THROTTLE_LIMITS };
 }

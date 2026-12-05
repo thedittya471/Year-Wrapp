@@ -42,17 +42,18 @@ describe("parseReleasedYears", () => {
 });
 
 describe("computeWindow", () => {
-  it("completed year ends at January 1 of the next year", () => {
+  it("completed year ends at December 1, so it covers January 1 through November 30", () => {
     expect(computeWindow(2025, at("2026-11-28T15:00:00Z"))).toEqual({
-      start: "2025-01-01T00:00:00.000Z", end: "2026-01-01T00:00:00.000Z", current: false, empty: false });
+      start: "2025-01-01T00:00:00.000Z", end: "2025-12-01T00:00:00.000Z", current: false, empty: false });
   });
   it("current year ends at the start of today UTC", () => {
     const w = computeWindow(2026, at("2026-11-28T23:59:59Z"));
     expect(w).toMatchObject({ end: "2026-11-28T00:00:00.000Z", current: true, empty: false });
   });
-  it("December 31 excludes today; January 1 of the next year includes the whole old year", () => {
-    expect(computeWindow(2026, at("2026-12-31T10:00:00Z")).end).toBe("2026-12-31T00:00:00.000Z");
-    expect(computeWindow(2026, at("2027-01-01T00:00:00Z"))).toMatchObject({ end: "2027-01-01T00:00:00.000Z", current: false });
+  it("November 30 excludes today; from December 1 the edition is final through November 30", () => {
+    expect(computeWindow(2026, at("2026-11-30T10:00:00Z"))).toMatchObject({ end: "2026-11-30T00:00:00.000Z", current: true });
+    expect(computeWindow(2026, at("2026-12-01T00:00:00Z"))).toMatchObject({ end: "2026-12-01T00:00:00.000Z", current: false });
+    expect(computeWindow(2026, at("2026-12-31T10:00:00Z"))).toMatchObject({ end: "2026-12-01T00:00:00.000Z", current: false });
   });
   it("January 1 of the current year is an explicit empty window", () => {
     const w = computeWindow(2026, at("2026-01-01T09:00:00Z"));
@@ -63,8 +64,9 @@ describe("computeWindow", () => {
     const w = computeWindow(2028, at("2029-03-01T00:00:00Z"));
     expect(inWindow(w, "2028-02-29T12:00:00.000Z")).toBe(true);
     expect(inWindow(w, "2028-01-01T00:00:00.000Z")).toBe(true);
-    expect(inWindow(w, "2029-01-01T00:00:00.000Z")).toBe(false);
-    expect(inWindow(w, "2028-12-31T23:59:59.999Z")).toBe(true);
+    expect(inWindow(w, "2028-11-30T23:59:59.999Z")).toBe(true);
+    expect(inWindow(w, "2028-12-01T00:00:00.000Z")).toBe(false);
+    expect(inWindow(w, "2028-12-31T23:59:59.999Z")).toBe(false);
     const cur = computeWindow(2026, at("2026-11-28T15:00:00Z"));
     expect(inWindow(cur, "2026-11-28T00:00:00.000Z")).toBe(false);
     expect(inWindow(cur, "2026-11-27T23:59:59.999Z")).toBe(true);
@@ -99,7 +101,7 @@ describe("route", () => {
   it("January 2027 with only 2026 released: default is 2026, explicit 2027 makes zero calls", async () => {
     const def = await run("2027-01-15T10:00:00Z", [2026], "?username=meera");
     expect(def.calls[0].year).toBe(2026);
-    expect(def.calls[0].window.end).toBe("2027-01-01T00:00:00.000Z");
+    expect(def.calls[0].window.end).toBe("2026-12-01T00:00:00.000Z");
     const bad = await run("2027-01-15T10:00:00Z", [2026], "?username=meera&year=2027");
     expect(bad.status).toBe(400);
     expect(bad.body.error.code).toBe("YEAR_UNAVAILABLE");

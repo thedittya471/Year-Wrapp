@@ -23,6 +23,9 @@
     "start:api": "pnpm --filter @wrap/api start",
     "build:web": "pnpm --filter @wrap/web build",
     "demo:api": "WRAP_DEMO_MODE=1 node tests/e2e/start-api.js",
-    "demo:web": "NEXT_PUBLIC_WRAP_DEMO=1 NEXT_PUBLIC_API_BASE_URL=http://localhost:3101 pnpm --filter @wrap/web build && node tests/e2e/serve-web.js"
+    "demo:web": "NEXT_PUBLIC_WRAP_DEMO=1 NEXT_PUBLIC_API_BASE_URL=http://localhost:3101 pnpm --filter @wrap/web build && node tests/e2e/serve-web.js",
+    "db:up": "docker compose up -d --wait mongo",
+    "db:down": "docker compose stop mongo",
+    "test:stores": "TEST_MONGODB_URI=${TEST_MONGODB_URI:-mongodb://${MONGO_USER:-wrap}:${MONGO_PASSWORD:-change-me}@localhost:${MONGO_HOST_PORT:-27017}/wrap_test?authSource=admin} pnpm --filter @wrap/api exec vitest run test/stores.integration.test.js"
   }
 }

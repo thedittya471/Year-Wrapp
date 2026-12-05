@@ -66,6 +66,9 @@ describe("loadConfig", () => {
     expect(() => loadConfig({})).not.toThrow();
     expect(loadConfig({ ...good, PORT: "abc" }).port).toBe(3001);
     expect(loadConfig({ ...good, FRONTEND_ORIGIN: "https://a.com/" }).frontendOrigins).toEqual(["https://a.com"]);
-    expect(loadConfig({ ...good, RELEASED_YEARS: "2999" }).releasedYears).toHaveLength(1);
+    expect(loadConfig({ ...good, RELEASED_YEARS: "2999" }).releasedYears).toHaveLength(1);    const uri = "mongodb://wrap:pw@mongo:27017/wrap?authSource=admin";
+    expect(loadConfig({ ...good, MONGODB_URI: uri }).mongodbUri).toBe(uri);
+    expect(loadConfig({ ...good, MONGODB_URI: "postgres://x" }).mongodbUri).toBeNull();
+    expect(loadConfig({ ...good, MONGODB_URI: "not a url" }).mongodbUri).toBeNull();
   });
 });

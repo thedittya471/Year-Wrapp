@@ -8,11 +8,11 @@ const send = (res, status, error) => {
   return res.status(status).json({ error });
 };
 
-function checkLimits(limiters, keys, req, res) {
+async function checkLimits(limiters, keys, req, res) {
   for (const [name, key] of keys) {
     const limiter = limiters?.[name];
     if (!limiter) continue;
-    const hit = limiter.hit(key);
+    const hit = await limiter.hit(key);
     if (!hit.ok) {
       send(res, 429, { code: "RATE_LIMITED", message: "Too many requests. Please try again shortly.", retryAt: hit.retryAt });
       return false;
@@ -80,7 +80,7 @@ export function partyRouter({ config, clock, getWrap, limiters, store }) {
       const { username, partyName, year, tz } = req.body ?? {};
       const input = validateMemberInput({ username, year, tz }, res);
       if (!input) return;
-      if (!checkLimits(limiters, lookupKeys(req), req, res)) return;
+      if (!(await checkLimits(limiters, lookupKeys(req), req, res))) return;
       const resolved = await lookupMember(input, res);
       if (!resolved) return;
       const cleanName = sanitizePartyName(partyName, resolved.wrap.summary.name);
@@ -94,16 +94,16 @@ export function partyRouter({ config, clock, getWrap, limiters, store }) {
     }
   });
 
-  router.get("/api/parties/:code", (req, res) => {
+  router.get("/api/parties/:code", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (!checkLimits(limiters, trafficKeys(req), req, res)) return;
+    if (!(await checkLimits(limiters, trafficKeys(req), req, res))) return;
     const party = loadParty(req, res);
     if (!party) return;
     return res.json({ party: publicPartyView(party) });
   });
 
-  router.get("/api/parties/:code/events", (req, res) => {
-    if (!checkLimits(limiters, trafficKeys(req), req, res)) return;
+  router.get("/api/parties/:code/events", async (req, res) => {
+    if (!(await checkLimits(limiters, trafficKeys(req), req, res))) return;
     const party = loadParty(req, res);
     if (!party) return;
     const unsubscribe = store.subscribe(party, res);
@@ -143,7 +143,7 @@ export function partyRouter({ config, clock, getWrap, limiters, store }) {
           ...(precheck.error.field && { field: precheck.error.field }),
         });
       }
-      if (!checkLimits(limiters, lookupKeys(req), req, res)) return;
+      if (!(await checkLimits(limiters, lookupKeys(req), req, res))) return;
       const resolved = await lookupMember(input, res);
       if (!resolved) return;
       const out = store.join(party, resolved.wrap);
@@ -154,9 +154,9 @@ export function partyRouter({ config, clock, getWrap, limiters, store }) {
     }
   });
 
-  router.post("/api/parties/:code/start", (req, res) => {
+  router.post("/api/parties/:code/start", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (!checkLimits(limiters, trafficKeys(req), req, res)) return;
+    if (!(await checkLimits(limiters, trafficKeys(req), req, res))) return;
     const party = loadParty(req, res);
     if (!party) return;
     const out = store.start(party, req.body?.hostToken);
@@ -164,9 +164,9 @@ export function partyRouter({ config, clock, getWrap, limiters, store }) {
     return res.json({ party: publicPartyView(party) });
   });
 
-  router.post("/api/parties/:code/slide", (req, res) => {
+  router.post("/api/parties/:code/slide", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (!checkLimits(limiters, trafficKeys(req), req, res)) return;
+    if (!(await checkLimits(limiters, trafficKeys(req), req, res))) return;
     const party = loadParty(req, res);
     if (!party) return;
     const out = store.setSlide(party, req.body?.hostToken, req.body?.slideIndex);
@@ -174,9 +174,9 @@ export function partyRouter({ config, clock, getWrap, limiters, store }) {
     return res.json({ party: publicPartyView(party) });
   });
 
-  router.post("/api/parties/:code/vote", (req, res) => {
+  router.post("/api/parties/:code/vote", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (!checkLimits(limiters, trafficKeys(req), req, res)) return;
+    if (!(await checkLimits(limiters, trafficKeys(req), req, res))) return;
     const party = loadParty(req, res);
     if (!party) return;
     const out = store.vote(party, req.body?.memberToken, req.body?.slideId, req.body?.targetUsername);
@@ -184,9 +184,9 @@ export function partyRouter({ config, clock, getWrap, limiters, store }) {
     return res.json({ party: publicPartyView(party) });
   });
 
-  router.post("/api/parties/:code/reveal", (req, res) => {
+  router.post("/api/parties/:code/reveal", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (!checkLimits(limiters, trafficKeys(req), req, res)) return;
+    if (!(await checkLimits(limiters, trafficKeys(req), req, res))) return;
     const party = loadParty(req, res);
     if (!party) return;
     const out = store.reveal(party, req.body?.hostToken, req.body?.slideId);
@@ -194,9 +194,9 @@ export function partyRouter({ config, clock, getWrap, limiters, store }) {
     return res.json({ party: publicPartyView(party) });
   });
 
-  router.post("/api/parties/:code/restart", (req, res) => {
+  router.post("/api/parties/:code/restart", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (!checkLimits(limiters, trafficKeys(req), req, res)) return;
+    if (!(await checkLimits(limiters, trafficKeys(req), req, res))) return;
     const party = loadParty(req, res);
     if (!party) return;
     const out = store.restart(party, req.body?.hostToken);
@@ -204,9 +204,9 @@ export function partyRouter({ config, clock, getWrap, limiters, store }) {
     return res.json({ party: publicPartyView(party) });
   });
 
-  router.post("/api/parties/:code/pause", (req, res) => {
+  router.post("/api/parties/:code/pause", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (!checkLimits(limiters, trafficKeys(req), req, res)) return;
+    if (!(await checkLimits(limiters, trafficKeys(req), req, res))) return;
     const party = loadParty(req, res);
     if (!party) return;
     const out = store.togglePause(party, req.body?.hostToken);

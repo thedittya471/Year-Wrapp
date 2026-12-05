@@ -20,12 +20,48 @@ pnpm --filter @wrap/api start            # or `dev` for watch mode
 ```
 
 Settings (all in `apps/api/.env.example`): `PORT`, `FRONTEND_ORIGIN` (CORS allowlist), `GITHUB_TOKEN` (server-side only),
-`RELEASED_YEARS`, `TRUST_PROXY`, and optional `ARCHETYPE_THRESHOLDS`. A missing or invalid setting stops startup and the message names the setting, never its value.
+`RELEASED_YEARS`, `TRUST_PROXY`, and optional `ARCHETYPE_THRESHOLDS` and `MONGODB_URI`. A missing or invalid setting stops startup and the message names the setting, never its value.
 
 The token only needs to read public data (a fine-grained token with no extra permissions, or a classic token with no scopes).
 
 In a second terminal, run `NEXT_PUBLIC_API_BASE_URL=http://localhost:3001 pnpm dev:web` and open
 [localhost:3000](http://localhost:3000) to look up a real GitHub username.
+
+## Wrap storage (MongoDB)
+
+A lookup checks MongoDB first. If a current wrap is stored for that username, edition, view, and time zone, it is
+shown with no GitHub calls. Otherwise the API builds it from GitHub, shows it, and stores it, replacing the old record.
+Party hosts and members go through the same lookup. Nothing is ever deleted: the stored wraps are also the data for
+next year's comparisons.
+
+A stored wrap stops being current when:
+
+- **a new day has completed** since its data ends. Every edition covers January 1 through November 30; before
+  December 1 a wrap covers activity through yesterday, because today is still in progress. From December 1 an edition
+  is final, so it is never rebuilt for a new day.
+- **the collection or archetype rules changed** (`SCOPE_VERSION` or `RULES_VERSION` in `apps/api/src/wrap/snapshot.js`).
+- **it is incomplete** and was built more than an hour ago (`STORE_LIMITS.incompleteRetryMs`).
+
+If GitHub cannot be reached while rebuilding (outage, rate limit, throttle), the stored wrap is shown instead.
+
+```sh
+pnpm db:up            # starts the mongo service from docker-compose.yml (data survives restarts in the mongodata volume)
+pnpm test:stores      # integration tests against it (uses a separate wrap_test database)
+pnpm db:down          # stops it; data is kept
+```
+
+Then set `MONGODB_URI=mongodb://wrap:change-me@localhost:27017/wrap?authSource=admin` in `.env` (the database name is
+the URI path; the user and password are `MONGO_USER` and `MONGO_PASSWORD`). If another project already uses port 27017,
+set `MONGO_HOST_PORT` in `.env` and use that port in the URI. The same compose file runs the production stack, where the
+api service reaches MongoDB on the internal network.
+
+- Each record in the `wraps` collection holds the wrap plus `userId`, `login`, `year`, `view`, `timeZone`, `asOf`,
+  `complete`, the scope and rule versions, `createdAt`, and `updatedAt`.
+- Without `MONGODB_URI`, wraps are kept in process (the 500 most recently used) and lost on restart. Tests use this.
+- If MongoDB goes down, lookups keep working from GitHub. The API logs `store_unavailable` once and
+  `store_recovered` when it is back.
+
+In the Docker Compose deployment (`.github/workflows/deploy.yml`) the api service gets its `MONGODB_URI` from the compose file. Set a strong `MONGO_PASSWORD` in the server's `.env`.
 
 ## Recap data
 

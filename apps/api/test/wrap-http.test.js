@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { validateError, validateWrap } from "@wrap/contracts";
 import { createApp } from "../src/app.js";
-import { CACHE_LIMITS, GITHUB_LIMITS, THROTTLE_LIMITS } from "../src/config.js";
-import { createCache, createLimiter } from "../src/wrap/cache.js";
+import { GITHUB_LIMITS, STORE_LIMITS, THROTTLE_LIMITS } from "../src/config.js";
+import { createLimiter, createMemoryStore } from "../src/wrap/cache.js";
 
 const sample = (n) => JSON.parse(readFileSync(new URL(`./fixtures/github/${n}.json`, import.meta.url), "utf8"));
 const json = (b, init) => new Response(JSON.stringify(b), init);
@@ -40,7 +40,7 @@ afterEach(async () => { while (servers.length) await new Promise((r) => servers.
 
 async function start({ world = fakeGithub(), config = {}, now = "2026-11-28T12:00:00Z" } = {}) {
   const time = { t: Date.parse(now) };
-  const cfg = { frontendOrigins: ["https://wrap.example"], githubToken: "t", releasedYears: [2026], github: { ...GITHUB_LIMITS }, cache: { ...CACHE_LIMITS },
+  const cfg = { frontendOrigins: ["https://wrap.example"], githubToken: "t", releasedYears: [2026], github: { ...GITHUB_LIMITS }, store: { ...STORE_LIMITS },
     throttle: { ...THROTTLE_LIMITS }, ...config };
   const logs = [];
   const app = createApp({ config: cfg, clock: () => new Date(time.t), fetch: world.fetch, log: (e) => logs.push(e) });
@@ -118,10 +118,10 @@ describe("outcomes", () => {
     expect(tight.world.calls).toHaveLength(before);
   });
 
-  it("the global GitHub budget is spent only on cache misses", async () => {
+  it("the global GitHub budget is spent only when no wrap is stored", async () => {
     const { get } = await start({ config: { throttle: { perIpPerMinute: 100, globalPerMinute: 1 } } });
     okWrap(await get("?username=meera-builds"));
-    okWrap(await get("?username=meera-builds")); // cache hit: no budget needed
+    okWrap(await get("?username=meera-builds")); // stored: no budget needed
     okErr(await get("?username=someone-else"), 429, "RATE_LIMITED");
   });
 
@@ -153,7 +153,7 @@ describe("CORS", () => {
   });
 });
 
-describe("cache and budget", () => {
+describe("stored wraps and budget", () => {
   it("two concurrent identical misses share one collection", async () => {
     let release;
     const gate = new Promise((r) => { release = r; });
@@ -168,7 +168,7 @@ describe("cache and budget", () => {
     expect(new Set(world.queries).size).toBe(world.queries.length); // a second collection would repeat every query
   });
 
-  it("a hit avoids recollection and still reports current released years", async () => {
+  it("a stored wrap avoids recollection and still reports current released years", async () => {
     const { get, world, cfg } = await start({ config: { releasedYears: [2026] } });
     okWrap(await get("?username=meera-builds"));
     const calls = world.calls.length;
@@ -178,56 +178,73 @@ describe("cache and budget", () => {
     expect(hit.releasedYears).toEqual([2025, 2026]);
   });
 
-  it("a viewing-month change refreshes seasonal copy even when the recap window is closed", async () => {
-    const world = fakeGithub({ commits: () => json([
-      { sha: "oct", author: { node_id: "U_meera" }, commit: { message: "Ship search", author: { date: "2026-10-12T10:00:00Z" } } },
-    ]) });
-    const { get, time } = await start({ world, now: "2027-10-31T23:59:00Z" });
-    const first = okWrap(await get("?username=meera-builds"));
-    time.t += 120_000;
-    const second = okWrap(await get("?username=meera-builds"));
-    expect(first.scenes[0].text).toBe("Your 2026 on GitHub.");
-    expect(second.scenes[0]).toMatchObject({ text: "Your October.", caption: "Observed in October 2026: 1 public commit." });
-    expect(second.asOf).toBe(first.asOf);
-  });
-
-  it("after expiry a failed refresh serves the last good result, then a retry succeeds", async () => {
+  it("serves the stored wrap the same day, rebuilds it once a new day completes, and falls back to it while GitHub fails", async () => {
     const { get, world, time, logs } = await start();
     const first = okWrap(await get("?username=meera-builds"));
-    time.t += CACHE_LIMITS.ttlMs + 1000;
+    expect(logs.at(-1)).toMatchObject({ source: "github", complete: true });
+    time.t += 3600_000;
+    const calls = world.calls.length;
+    expect(okWrap(await get("?username=meera-builds"))).toEqual(first); // same day: stored, no GitHub
+    expect(world.calls).toHaveLength(calls);
+
+    time.t += 86_400_000;
     const good = world.graphql;
     world.graphql = () => new Response("", { status: 500 });
-    const stale = okWrap(await get("?username=meera-builds"));
-    expect(stale).toEqual(first);
-    expect(logs.at(-1)).toMatchObject({ cache: "stale" });
+    expect(okWrap(await get("?username=meera-builds"))).toEqual(first); // refresh failed: the stored wrap, not an error
+    expect(logs.at(-1)).toMatchObject({ source: "store", refresh: "new_day", fallback: "unavailable" });
     world.graphql = good;
-    const fresh = okWrap(await get("?username=meera-builds"));
-    expect(logs.at(-1)).toMatchObject({ cache: "miss", complete: true });
-    expect(fresh.coverage.state).toBe("complete");
+    const next = okWrap(await get("?username=meera-builds"));
+    expect(next.asOf).toBe("2026-11-28");
+    expect(logs.at(-1)).toMatchObject({ source: "github", refresh: "new_day" });
   });
 
-  it("an incomplete refresh never replaces a complete entry", async () => {
-    const { get, world, time } = await start();
+  it("never rebuilds a finished edition, including this year's from December 1", async () => {
+    const { get, world, time } = await start({ config: { releasedYears: [2025, 2026] }, now: "2026-12-05T12:00:00Z" });
+    expect(okWrap(await get("?username=meera-builds&year=2025")).asOf).toBe("2025-11-30");
+    expect(okWrap(await get("?username=meera-builds&year=2026")).asOf).toBe("2026-11-30");
+    time.t += 20 * 86_400_000;
+    const calls = world.calls.length;
+    okWrap(await get("?username=meera-builds&year=2025"));
+    okWrap(await get("?username=meera-builds&year=2026"));
+    expect(world.calls).toHaveLength(calls);
+  });
+
+  it("retries an incomplete wrap at most once an hour", async () => {
+    const { get, world, time, logs } = await start({ world: fakeGithub({ search: () => new Response("", { status: 500 }) }) });
+    expect(okWrap(await get("?username=meera-builds")).coverage.state).toBe("partial");
+    time.t += 30 * 60_000;
+    const calls = world.calls.length;
     okWrap(await get("?username=meera-builds"));
-    time.t += CACHE_LIMITS.ttlMs + 1000;
-    world.search = () => new Response("", { status: 500 });
-    const out = okWrap(await get("?username=meera-builds"));
-    expect(out.coverage.state).toBe("complete");
+    expect(world.calls).toHaveLength(calls);
+    time.t += 30 * 60_000;
+    world.search = () => json({ items: [] });
+    expect(okWrap(await get("?username=meera-builds")).coverage.state).toBe("complete");
+    expect(logs.at(-1)).toMatchObject({ source: "github", refresh: "incomplete" });
   });
 
-  it("logs cache outcome, duration, call count and coverage reasons without usernames", async () => {
+  it("stores each view and time zone separately and never stores an error", async () => {
+    const { get, world } = await start({ world: fakeGithub({ graphql: () => new Response("", { status: 500 }) }) });
+    okErr(await get("?username=meera-builds"), 503, "UPSTREAM_UNAVAILABLE");
+    world.graphql = () => json({ data: sample("profile") });
+    okWrap(await get("?username=meera-builds")); // the failure was not stored, so this lookup reaches GitHub
+    const calls = world.calls.length;
+    okWrap(await get("?username=meera-builds&tz=Asia/Kolkata"));
+    expect(world.calls.length).toBeGreaterThan(calls);
+  });
+
+  it("logs the wrap source, duration, call count and coverage reasons without usernames", async () => {
     const { get, logs } = await start({ world: fakeGithub({ search: () => new Response("", { status: 500 }) }) });
     await get("?username=meera-builds");
-    expect(logs.at(-1)).toMatchObject({ event: "wrap", cache: "miss", complete: false });
+    expect(logs.at(-1)).toMatchObject({ event: "wrap", source: "github", complete: false });
     expect(logs.at(-1).upstreamCalls).toBeGreaterThan(0);
     expect(JSON.stringify(logs)).not.toMatch(/meera/);
   });
 
-  it("the cache and limiter stay bounded", () => {
-    const cache = createCache({ max: 2 });
-    for (const k of ["a", "b", "c"]) cache.set(k, k, 1000);
-    expect(cache.size()).toBe(2);
-    expect(cache.get("a")).toBeNull();
+  it("the in-process store and limiter stay bounded", () => {
+    const store = createMemoryStore({ max: 2 });
+    for (const k of ["a", "b", "c"]) store.save(k, { wrap: { asOf: "2026-11-27" }, complete: true }, {});
+    expect(store.size()).toBe(2);
+    expect(store.get("a")).toBeNull();
     let t = 0;
     const lim = createLimiter({ limit: 1, windowMs: 100, maxKeys: 2, clock: () => t });
     lim.hit("x"); lim.hit("y"); t = 500; lim.hit("z");

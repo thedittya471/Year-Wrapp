@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { createFakeGithub, demoDateFor } from "../../../tests/e2e/fake-github.js";
-import { CACHE_LIMITS, GITHUB_LIMITS } from "../src/config.js";
+import { GITHUB_LIMITS, STORE_LIMITS } from "../src/config.js";
 import { createGithubClient } from "../src/github/client.js";
-import { createCache } from "../src/wrap/cache.js";
+import { createMemoryStore } from "../src/wrap/cache.js";
 import { createWrapService } from "../src/wrap/service.js";
 import { computeWindow } from "../src/wrap/window.js";
 
@@ -10,8 +10,8 @@ async function demo(username, viewedAt = demoDateFor(username)) {
   const fake = createFakeGithub(undefined, viewedAt);
   const service = createWrapService({
     github: createGithubClient({ token: "fixture-token", fetch: fake.fetch, limits: GITHUB_LIMITS }),
-    cache: createCache(CACHE_LIMITS),
-    config: { github: GITHUB_LIMITS, cache: CACHE_LIMITS, releasedYears: [2026] },
+    store: createMemoryStore({ max: STORE_LIMITS.memoryMax }),
+    config: { github: GITHUB_LIMITS, store: STORE_LIMITS, releasedYears: [2026] },
   });
   const response = await service.getWrap({ username, year: 2026, window: computeWindow(2026, new Date(viewedAt)), viewedAt });
   expect(response.status).toBe(200);

@@ -100,11 +100,11 @@ test("real two-origin recap combines the calendar and public activity details", 
   await compare.click();
   const dialog = page.getByRole("dialog", { name: "You vs 2025" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Full 2025 calendar year · 2026 through Nov 27 (UTC)")).toBeVisible();
+  await expect(dialog.getByText("2025 Jan 1 – Nov 30 · 2026 through Nov 27 (UTC)")).toBeVisible();
   for (const [label, values] of [
-    ["Contributions", ["4", "11", "+175%"]],
+    ["Contributions", ["3", "11", "+267%"]],
     ["Longest streak (days)", ["2", "3", "+50%"]],
-    ["Active days", ["3", "5", "+67%"]],
+    ["Active days", ["2", "5", "+150%"]],
     ["Busiest month", ["November", "September", "—"]],
     ["Busiest weekday", ["Sunday", "Wednesday", "—"]],
   ]) {

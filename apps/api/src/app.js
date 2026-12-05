@@ -4,11 +4,13 @@ import { createGithubClient } from "./github/client.js";
 import { createPartyStore } from "./party/store.js";
 import { partyRouter } from "./routes/party.js";
 import { wrapRouter } from "./routes/wrap.js";
-import { createCache, createLimiter } from "./wrap/cache.js";
+import { createMongoStore } from "./stores.js";
+import { createLimiter, createMemoryStore } from "./wrap/cache.js";
 import { createWrapService } from "./wrap/service.js";
 
-// deps = { config, clock, fetch, getWrap, log } so tests can supply fakes.
+// deps = { config, clock, fetch, getWrap, log, mongo } so tests can supply fakes.
 // With config but no getWrap, the real service is built on config.githubToken and (injectable) fetch.
+// mongo (a MongoDB Db) is optional; without it wraps are stored in process.
 export function createApp(deps = {}) {
   const app = express();
   app.disable("x-powered-by");
@@ -34,9 +36,11 @@ export function createApp(deps = {}) {
     return req.method === "OPTIONS" ? res.sendStatus(204) : next();
   });
 
+  const log = deps.log ?? ((e) => console.log(JSON.stringify(e)));
   const getWrap = deps.getWrap ?? createWrapService({
     github: createGithubClient({ token: config.githubToken, fetch: deps.fetch, clock: ms, limits: config.github }),
-    cache: createCache({ max: config.cache.max, clock: ms }), config, log: deps.log ?? ((e) => console.log(JSON.stringify(e))),
+    store: deps.mongo ? createMongoStore({ db: deps.mongo, clock: ms, log }) : createMemoryStore({ max: config.store.memoryMax, clock: ms }),
+    config, log, clock: ms,
   }).getWrap;
   const limiters = {
     perIp: createLimiter({ limit: config.throttle.perIpPerMinute, clock: ms }),

@@ -19,7 +19,7 @@ export default function YearComparison({ wrap: { year, asOf, summary } }) {
   const previous = summary.previousCalendar;
   const currentPeaks = contributionPeaks(summary);
   const previousPeaks = previous && contributionPeaks(previous);
-  const period = asOf === `${year}-12-31` ? `Full ${year} calendar year`
+  const period = asOf === `${year}-11-30` ? `${year} Jan 1 – Nov 30`
     : asOf < `${year}-01-01` ? `${year} has just started` : `${year} through ${date.format(new Date(asOf))} (UTC)`;
   const metrics = previous && [
     ["Contributions", previous.contributions, summary.contributions],
@@ -39,7 +39,7 @@ export default function YearComparison({ wrap: { year, asOf, summary } }) {
         <header className={styles.comparisonHeader}>
           <div>
             <h4 id={titleId}>You vs {year - 1}</h4>
-            <p>Full {year - 1} calendar year · {period}</p>
+            <p>{year - 1} Jan 1 – Nov 30 · {period}</p>
           </div>
           <form method="dialog">
             <button type="submit">Close</button>

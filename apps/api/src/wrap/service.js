@@ -58,14 +58,22 @@ async function collectPublicSnapshot(session, { username, year, window, maxRepos
 }
 
 /**
- * Orchestrates cache, coalescing, collection, selection. Returns { status, body, log }.
- * deps: { github, cache, config, log }
+ * Orchestrates storage, coalescing, collection, selection. Returns { status, body, log }.
+ * A stored wrap is served while it is current; otherwise GitHub builds a new one, which replaces the stored record.
+ * Whenever GitHub cannot be reached, the stored wrap is served instead of an error.
+ * deps: { github, store, config, log, clock }; store is createMongoStore() or createMemoryStore().
  */
-export function createWrapService({ github, cache, config, log = () => {} }) {
+export function createWrapService({ github, store, config, log = () => {}, clock = Date.now }) {
   const inflight = new Map();
   let blockedUntil = 0; // GitHub said "rate limited": skip upstream until its retry time instead of hammering it.
-  const entryKey = (id, year, window, timeZone, viewingMonth, recap) => [id, year, recap ? "recap" : "story", timeZone, window.end.slice(0, 10), viewingMonth, SCOPE_VERSION, RULES_VERSION].join("|");
+  // One stored wrap per username, year, view, and time zone (timing archetypes depend on the time zone).
+  const slotKey = (username, year, timeZone, recap) => [username, year, recap ? "recap" : "story", timeZone].join("|");
   const ok = (entry, extra) => ({ status: 200, body: { ...entry.wrap, releasedYears: config.releasedYears }, ...extra });
+  // Why a stored wrap needs rebuilding, or null while it is current: a day has completed since its data ends
+  // (finished years never change), the collection or rules changed, or it is incomplete and due a retry.
+  const refreshReason = (saved, window) => saved.asOf < dayBefore(window.end) ? "new_day"
+    : saved.scopeVersion !== SCOPE_VERSION || saved.rulesVersion !== RULES_VERSION ? "new_rules"
+      : !saved.complete && clock() - saved.updatedAt >= (config.store?.incompleteRetryMs ?? 0) ? "incomplete" : null;
 
   async function collect({ username, year, window, timeZone, viewedAt, recap }) {
     const sessions = [];
@@ -112,56 +120,53 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
       reasons: snapshot.coverage.filter((c) => c.state !== "complete").map((c) => `${c.source}:${c.reason ?? c.state}`) };
   }
 
-  // limit(): optional upstream budget check, spent only when a lookup actually needs GitHub (not on hits or coalesced waits).
+  // limit(): optional upstream budget check, spent only when a lookup actually needs GitHub (not on stored wraps or coalesced waits).
   async function getWrap({ username, year, window, timeZone, viewedAt = window.end, recap = false, limit }) {
     const started = Date.now();
-    const viewingMonth = viewedAt.slice(0, 7);
-    const aliasId = cache.userId(username);
-    const hit = aliasId && cache.get(entryKey(aliasId, year, window, timeZone, viewingMonth, recap));
-    if (hit && !hit.stale) { log({ event: "wrap", cache: "hit", year, ms: Date.now() - started }); return ok(hit.value, { cache: "hit" }); }
+    const slot = slotKey(username, year, timeZone, recap);
+    const saved = await store.get(slot);
+    const refresh = saved && refreshReason(saved, window);
+    const stored = (fallback) => {
+      log({ event: "wrap", source: "store", year, ms: Date.now() - started, ...(fallback && { refresh, fallback }) });
+      return ok(saved, { source: "store" });
+    };
+    if (saved && !refresh) return stored();
 
-    const staleId = cache.userId(username, { allowStale: true });
-    const stale = staleId ? cache.get(entryKey(staleId, year, window, timeZone, viewingMonth, recap)) : null;
-    const key = entryKey(username, year, window, timeZone, viewingMonth, recap);
-    let work = inflight.get(key);
+    let work = inflight.get(slot);
     const coalesced = Boolean(work);
     if (!work) {
       const blocked = Date.now() < blockedUntil;
-      const gate = blocked ? null : (limit?.() ?? { ok: true });
+      const gate = blocked ? null : ((await limit?.()) ?? { ok: true });
       if (blocked || !gate.ok) {
-        if (stale) { log({ event: "wrap", cache: "stale", kind: blocked ? "breaker" : "throttled", year }); return ok({ wrap: stale.value.wrap }, { cache: "stale" }); }
+        if (saved) return stored(blocked ? "breaker" : "throttled");
         return blocked ? UNAVAILABLE(new Date(blockedUntil).toISOString())
           : err(429, "RATE_LIMITED", "Too many requests. Please try again shortly.", { retryAt: gate.retryAt });
       }
-      work = collect({ username, year, window, timeZone, viewedAt, recap }).finally(() => inflight.delete(key));
-      inflight.set(key, work);
+      work = collect({ username, year, window, timeZone, viewedAt, recap }).then(async (out) => {
+        if (!out.response) await store.save(slot, out.entry, { userId: out.id, login: out.login, year, view: recap ? "recap" : "story", timeZone,
+          scopeVersion: SCOPE_VERSION, rulesVersion: RULES_VERSION }); // 400 pre-account etc. is never stored
+        return out;
+      }).finally(() => inflight.delete(slot));
+      inflight.set(slot, work);
     }
 
     try {
       const out = await work;
-      if (out.response) return out.response; // 400 pre-account etc.: never cached
-      const k = entryKey(out.id, year, window, timeZone, viewingMonth, recap);
-      const existing = cache.get(k);
-      cache.setUserId(username, out.id, config.cache.ttlMs);
-      cache.setUserId(out.login.toLowerCase(), out.id, config.cache.ttlMs);
-      let entry = out.entry;
-      if (!entry.complete && existing?.value.complete) entry = existing.value; // an incomplete refresh never replaces a complete entry
-      else cache.set(k, entry, entry.complete ? config.cache.ttlMs : config.cache.incompleteTtlMs);
-      log({ event: "wrap", cache: coalesced ? "coalesced" : "miss", year, ms: Date.now() - started, upstreamCalls: out.stats.requests, complete: entry.complete, reasons: out.reasons });
-      return ok({ wrap: entry.wrap }, { cache: coalesced ? "coalesced" : "miss" });
+      if (out.response) return out.response;
+      log({ event: "wrap", source: coalesced ? "coalesced" : "github", ...(refresh && { refresh }), year, ms: Date.now() - started,
+        upstreamCalls: out.stats.requests, complete: out.entry.complete, reasons: out.reasons });
+      return ok(out.entry, { source: coalesced ? "coalesced" : "github" });
     } catch (e) {
-      let response;
       if (e instanceof ProfileError) {
-        response = e.code === "USER_NOT_FOUND"
+        return e.code === "USER_NOT_FOUND"
           ? err(404, "USER_NOT_FOUND", "We couldn't find that GitHub user.", { field: "username" })
           : err(400, "ORGANIZATION_HANDLE", "That's an organization. Enter a personal GitHub username.", { field: "username" });
-      } else if (e instanceof GithubError) {
-        if (e.kind === "rate_limited") blockedUntil = Math.max(blockedUntil, e.retryAt ? Date.parse(e.retryAt) : Date.now() + 60_000);
-        if (stale) { log({ event: "wrap", cache: "stale", kind: e.kind, year }); return ok({ wrap: stale.value.wrap }, { cache: "stale" }); }
-        response = UNAVAILABLE(e.retryAt);
-        log({ event: "wrap", kind: e.kind, year, ms: Date.now() - started });
-      } else throw e;
-      return response;
+      }
+      if (!(e instanceof GithubError)) throw e;
+      if (e.kind === "rate_limited") blockedUntil = Math.max(blockedUntil, e.retryAt ? Date.parse(e.retryAt) : Date.now() + 60_000);
+      if (saved) return stored(e.kind);
+      log({ event: "wrap", kind: e.kind, year, ms: Date.now() - started });
+      return UNAVAILABLE(e.retryAt);
     }
   }
   return { getWrap };

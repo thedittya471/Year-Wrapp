@@ -13,7 +13,7 @@ export function wrapRouter({ config, clock, getWrap, limiters }) {
   router.get("/api/wrap", async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     try {
-      const hit = limiters.perIp.hit(req.ip);
+      const hit = await limiters.perIp.hit(req.ip);
       if (!hit.ok) return send(res, 429, { code: "RATE_LIMITED", message: "Too many requests. Please try again shortly.", retryAt: hit.retryAt });
       const parsed = parseLookup(req.query, config.releasedYears);
       if (parsed.error) return send(res, 400, parsed.error);

@@ -2,7 +2,7 @@
 // :3101 allows the web origin (the app under test). :3102 allows a different origin, to prove CORS is enforced.
 import { createServer } from "node:http";
 import { createApp } from "../../apps/api/src/app.js";
-import { CACHE_LIMITS, GITHUB_LIMITS } from "../../apps/api/src/config.js";
+import { GITHUB_LIMITS, STORE_LIMITS } from "../../apps/api/src/config.js";
 import { parseLookup } from "../../apps/api/src/wrap/window.js";
 import { createFakeGithub, demoDateFor } from "./fake-github.js";
 
@@ -19,7 +19,7 @@ const demoHandles = new Set([
 ]);
 
 function api(allowed) {
-  const config = { frontendOrigins: [allowed], githubToken: "test-token", releasedYears: [2025, 2026], github: GITHUB_LIMITS, cache: CACHE_LIMITS,
+  const config = { frontendOrigins: [allowed], githubToken: "test-token", releasedYears: [2025, 2026], github: GITHUB_LIMITS, store: STORE_LIMITS,
     throttle: { perIpPerMinute: 10_000, globalPerMinute: 10_000 } };
   const apps = new Map();
   return createServer((req, res) => {
