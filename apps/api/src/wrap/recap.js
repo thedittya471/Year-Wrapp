@@ -15,7 +15,7 @@ const RECAP_QUERY = `query WrapRecap($login: String!, $from: DateTime!, $to: Dat
         totalIssueContributions
         contributionCalendar { weeks { contributionDays { date contributionCount } } }
       }
-      repositories(first: 50, after: $after, ownerAffiliations: [OWNER], privacy: PUBLIC, orderBy: {field: CREATED_AT, direction: ASC}) {
+      repositories(first: 100, after: $after, ownerAffiliations: [OWNER], privacy: PUBLIC, orderBy: {field: STARGAZERS, direction: DESC}) {
         nodes { id isFork stargazerCount languages(first: 100) { ${LANGUAGES} } }
         pageInfo { hasNextPage endCursor }
       }
@@ -26,6 +26,8 @@ const LANGUAGES_QUERY = `query WrapLanguages($id: ID!, $after: String!) {
   node(id: $id) { ... on Repository { isPrivate languages(first: 100, after: $after) { ${LANGUAGES} } } }
 }`;
 const DAY_MS = 86_400_000;
+// ponytail: stars and languages cover the 300 most-starred repos, so huge profiles finish before the deadline; page further if the tail matters.
+const MAX_REPO_PAGES = 3;
 
 function readPublicDays(html, start, end) {
   const counts = new Map();
@@ -137,7 +139,7 @@ export async function collectRecap(session, { username, year, window }) {
     const seen = new Set();
     let stars = 0;
     let page = profile.repositories;
-    for (;;) {
+    for (let pages = 1; ; pages++) {
       if (!page) throw new GithubError("bad_response");
       for (const repo of page.nodes) {
         if (seen.has(repo.id)) continue;
@@ -157,7 +159,7 @@ export async function collectRecap(session, { username, year, window }) {
         }
       }
       const after = nextCursor(page.pageInfo);
-      if (!after) break;
+      if (!after || pages >= MAX_REPO_PAGES) break;
       page = (await load(after))?.repositories;
     }
     return { bytes, stars };

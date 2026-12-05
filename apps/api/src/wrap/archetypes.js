@@ -189,20 +189,20 @@ export function qualifyArchetypes(snapshot, activity, timeZone, limits = ARCHETY
   const meaningful = shares.filter(([, count]) => count / lines >= hopper.minimumShare).length;
   if (meaningful >= hopper.languages && dominant <= hopper.maximumShare && changes.repoCount >= hopper.repos) {
     add("stack-hopper", "Stack Hopper", "New framework. New personality.",
-      "You move between several languages and technology stacks.", `${meaningful} languages each made up at least ${percent(hopper.minimumShare)} of measured language changes.`,
+      "You move between several languages and technology stacks.", `${meaningful} languages each made up at least ${percent(hopper.minimumShare)} of the lines you changed, counted by each repository's main language.`,
       lines, 5000, over(meaningful, hopper.languages));
   }
   const pony = limits.pony;
   if (commits >= pony.commits && dominant >= pony.ratio) {
     add("one-trick-pony", "One-Trick Pony", "If it can't be built in your language, it shouldn't exist.",
-      "One language dominates the code you change.", `${language} accounted for ${percent(dominant)} of measured language changes.`,
+      "One language dominates the code you change.", `${language} accounted for ${percent(dominant)} of the lines you changed, counted by each repository's main language.`,
       largest, 5000, over(dominant, pony.ratio));
   }
   const architect = limits.architect;
   if (commits >= architect.commits && changes.architectureCommits >= architect.matches &&
       changes.architectureCommits / commits >= architect.ratio && changes.categories >= architect.categories) {
     add("the-architect", "The Architect", "Your to-do app has seven microservices.",
-      "You spend a large share of your work on infrastructure and project structure.", `${changes.architectureCommits} commits changed ${changes.categories} infrastructure categories.`,
+      "You spend a large share of your work on infrastructure and project structure.", `${changes.architectureCommits} commit messages mentioned infrastructure work across ${changes.categories} areas, such as CI, containers, or deployment.`,
       changes.architectureCommits, architect.matches, over(changes.architectureCommits / commits, architect.ratio));
   }
   const silent = limits.assassin;

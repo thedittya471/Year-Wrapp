@@ -4,11 +4,11 @@ import { commitThemes } from "../wrap/archetypes.js";
 const MAX_ORIGINS = 5; // most recent older owned repos kept as flashbacks / quiet-year context
 
 const inWindow = (w, iso) => iso >= w.start && iso < w.end;
-const title = (message) => message.split("\n")[0].slice(0, 80);
+export const title = (message) => message.split("\n")[0].slice(0, 80);
 const AI_COAUTHOR_NAMES = new Set(["ai", "claude code", "copilot", "copilot[bot]", "github copilot", "codex", "codex[bot]", "cursor agent", "cursoragent", "gemini code assist"]);
 const AI_COAUTHOR_EMAILS = new Set(["noreply@anthropic.com", "copilot@github.com", "cursoragent@cursor.com"]);
 
-function creditsAiCoauthor(message) {
+export function creditsAiCoauthor(message) {
   const footer = message.trimEnd().split(/\r?\n[ \t]*\r?\n/).at(-1);
   return footer.split(/\r?\n/).some((line) => {
     const match = /^co-authored-by:[ \t]*(.+?)(?:[ \t]+<?([^<>\s]+@[^<>\s]+)>?)?$/i.exec(line.trimEnd());

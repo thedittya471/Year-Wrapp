@@ -164,8 +164,8 @@ describe("cache and budget", () => {
     release();
     const [a, b] = await both;
     okWrap(a); okWrap(b);
-    expect(world.queries).toHaveLength(2);
-    expect(new Set(world.queries).size).toBe(2);
+    expect(world.queries.length).toBeGreaterThan(1);
+    expect(new Set(world.queries).size).toBe(world.queries.length); // a second collection would repeat every query
   });
 
   it("a hit avoids recollection and still reports current released years", async () => {

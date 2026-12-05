@@ -27,7 +27,10 @@ function summaryDays(year, login) {
 export function createFakeGithub(state = { outage: false }, demoDate = "") {
   let lastLogin = "meera-builds"; // requests such as a PR detail carry no login: assume the one looked up just before
   const loginOf = (u, init) => {
-    if (u.pathname === "/graphql") return JSON.parse(init.body).variables.login;
+    if (u.pathname === "/graphql") {
+      const { variables } = JSON.parse(init.body);
+      return variables.login ?? variables.author?.id?.replace(/^U_/, "");
+    }
     const m = /^\/users\/([^/]+)\/repos$/.exec(u.pathname);
     if (m) return decodeURIComponent(m[1]);
     const q = u.searchParams.get("q") ?? "";
@@ -68,6 +71,51 @@ export function createFakeGithub(state = { outage: false }, demoDate = "") {
       if (login === "spider-return") return repos.slice(0, 1);
       if (login === "side-quests") repos[1] = { ...repos[1], pushed_at: "2026-09-15T10:00:00Z" };
       return repos;
+    };
+    const profileData = () => {
+      const data = personalize(sample("profile"), login);
+      if (["one-commit", "meera-builds"].includes(login)) {
+        const [project] = data.repositoryOwner.contributionsCollection.commitContributionsByRepository;
+        project.repository.primaryLanguage = { name: "TypeScript" };
+      }
+      if (login.startsWith("quiet-")) {
+        Object.assign(data.repositoryOwner, { createdAt: "2026-11-10T00:00:00Z" });
+        Object.assign(data.repositoryOwner.contributionsCollection, { commitContributionsByRepository: [], pullRequestContributionsByRepository: [] });
+      }
+      if (upstreamOnly) {
+        const collection = data.repositoryOwner.contributionsCollection;
+        const [upstream] = collection.pullRequestContributionsByRepository;
+        collection.commitContributionsByRepository = octoberRun ? [upstream] : [];
+        collection.pullRequestContributionsByRepository = [upstream];
+      }
+      if (empty || login === "last-save") {
+        Object.assign(data.repositoryOwner.contributionsCollection, { commitContributionsByRepository: [], pullRequestContributionsByRepository: [] });
+      }
+      return data;
+    };
+    const restCommits = () => {
+      if (login.startsWith("quiet-")) return [];
+      const commit = (sha, date, msg) => ({ sha, author: { node_id: id }, commit: { message: msg, author: { date } } });
+      if (/^meera-(desktop|mobile)$/.test(login)) {
+        return Array.from({ length: 50 }, (_, i) => commit(`refactor-${i}`, "2026-07-12T10:00:00Z", i < 30 ? "Refactor the map" : "Add a map marker"));
+      }
+      if (octoberRun || login === "october-builder") {
+        const commits = Array.from({ length: 16 }, (_, i) => {
+          const day = String(i + 4).padStart(2, "0");
+          return commit(`oct${day}`, `2026-10-${day}T10:00:00Z`, `Update docs example ${i + 1}`);
+        });
+        if (login.startsWith("great-")) commits.push(commit("nov07", "2026-11-07T10:00:00Z", "Update installation guide"));
+        return commits;
+      }
+      const timeline = {
+        "week-by-week": ["07-12", "07-20", "08-03", "08-17"],
+        "one-frame": ["07-12", "07-13", "07-14", "07-15", "07-16", "07-17", "07-18", "07-20"],
+        comeback: ["07-12", "09-10"],
+        "one-commit": ["07-12"],
+      }[login];
+      if (timeline) return timeline.map((date, i) => commit(`demo${i}`, `2026-${date}T10:00:00Z`, `Improve campus map ${i + 1}`));
+      if (login === "side-quests") return [commit("side1", "2026-09-15T10:00:00Z", "Build the side project")];
+      return [commit("a1b2c3d", "2026-07-12T10:00:00Z", "Add map"), commit("d4e5f6a", "2026-08-20T10:00:00Z", "Add search")];
     };
     const plain = state.outage && login.startsWith("flaky-") ? "outage" : null;
 
@@ -110,52 +158,32 @@ export function createFakeGithub(state = { outage: false }, demoDate = "") {
           },
         } } });
       }
-      const data = personalize(sample("profile"), login);
-      if (["one-commit", "meera-builds"].includes(login)) {
-        const [project] = data.repositoryOwner.contributionsCollection.commitContributionsByRepository;
-        project.repository.primaryLanguage = { name: "TypeScript" };
+      if (query.includes("query WrapArchetype")) { // all five split profile queries read from one combined answer
+        const owner = profileData().repositoryOwner;
+        const none = { totalCount: 0, nodes: [] };
+        const commitCount = restCommits().length;
+        return json({ data: { repositoryOwner: { __typename: "User", id, login, createdAt: owner.createdAt,
+          contributionsCollection: { hasAnyRestrictedContributions: false, pullRequestContributions: none, pullRequestReviewContributions: none, issueContributions: none,
+            commitContributionsByRepository: owner.contributionsCollection.commitContributionsByRepository
+              .map(({ repository }) => ({ contributions: { totalCount: commitCount }, repository: { primaryLanguage: null, ...repository } })) },
+          repositories: { totalCount: ownedRepos().length, nodes: ownedRepos().map((r) => ({ id: r.node_id, nameWithOwner: r.full_name, url: r.html_url,
+            isFork: r.fork, isPrivate: r.private, createdAt: r.created_at, primaryLanguage: null, owner: { id: r.owner.node_id },
+            pushedAt: r.pushed_at ?? r.created_at, updatedAt: r.pushed_at ?? r.created_at, isArchived: false, releases: none })) },
+        } } });
       }
-      if (login.startsWith("quiet-")) {
-        Object.assign(data.repositoryOwner, { createdAt: "2026-11-10T00:00:00Z" });
-        Object.assign(data.repositoryOwner.contributionsCollection, { commitContributionsByRepository: [], pullRequestContributionsByRepository: [] });
+      if (query.includes("query WrapHistory")) {
+        const nodes = restCommits().map((c) => ({ oid: c.sha, authoredDate: c.commit.author.date, message: c.commit.message, additions: 10, deletions: 2 }));
+        const data = {};
+        for (let i = 0; `r${i}` in variables; i++) {
+          data[`r${i}`] = { defaultBranchRef: { target: { history: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } } };
+        }
+        return json({ data });
       }
-      if (upstreamOnly) {
-        const collection = data.repositoryOwner.contributionsCollection;
-        const [upstream] = collection.pullRequestContributionsByRepository;
-        collection.commitContributionsByRepository = octoberRun ? [upstream] : [];
-        collection.pullRequestContributionsByRepository = [upstream];
-      }
-      if (empty || login === "last-save") {
-        Object.assign(data.repositoryOwner.contributionsCollection, { commitContributionsByRepository: [], pullRequestContributionsByRepository: [] });
-      }
-      return json({ data });
+      return json({ data: profileData() });
     }
     if (plain) return status(500);
     if (/^\/users\/[^/]+\/repos$/.test(u.pathname)) return json(ownedRepos());
-    if (u.pathname.endsWith("/commits")) {
-      if (login.startsWith("quiet-")) return json([]);
-      const commit = (sha, date, msg) => ({ sha, author: { node_id: id }, commit: { message: msg, author: { date } } });
-      if (/^meera-(desktop|mobile)$/.test(login)) {
-        return json(Array.from({ length: 50 }, (_, i) => commit(`refactor-${i}`, "2026-07-12T10:00:00Z", i < 30 ? "Refactor the map" : "Add a map marker")));
-      }
-      if (octoberRun || login === "october-builder") {
-        const commits = Array.from({ length: 16 }, (_, i) => {
-          const day = String(i + 4).padStart(2, "0");
-          return commit(`oct${day}`, `2026-10-${day}T10:00:00Z`, `Update docs example ${i + 1}`);
-        });
-        if (login.startsWith("great-")) commits.push(commit("nov07", "2026-11-07T10:00:00Z", "Update installation guide"));
-        return json(commits);
-      }
-      const timeline = {
-        "week-by-week": ["07-12", "07-20", "08-03", "08-17"],
-        "one-frame": ["07-12", "07-13", "07-14", "07-15", "07-16", "07-17", "07-18", "07-20"],
-        comeback: ["07-12", "09-10"],
-        "one-commit": ["07-12"],
-      }[login];
-      if (timeline) return json(timeline.map((date, i) => commit(`demo${i}`, `2026-${date}T10:00:00Z`, `Improve campus map ${i + 1}`)));
-      if (login === "side-quests") return json([commit("side1", "2026-09-15T10:00:00Z", "Build the side project")]);
-      return json([commit("a1b2c3d", "2026-07-12T10:00:00Z", "Add map"), commit("d4e5f6a", "2026-08-20T10:00:00Z", "Add search")]);
-    }
+    if (u.pathname.endsWith("/commits")) return json(restCommits());
     const pr = { node_id: "PR_1", number: 42, html_url: "https://github.com/example/docs-project/pull/42", title: "Fix typo in install guide", state: "closed", draft: false,
       created_at: "2026-10-04T08:00:00Z", merged_at: "2026-10-11T12:00:00Z", closed_at: "2026-10-11T12:00:00Z", merged_by: { node_id: "U_maint" }, user: { node_id: id },
       base: { repo: { node_id: "R_mdocs", full_name: "example/docs-project", html_url: "https://github.com/example/docs-project", fork: false, private: false, default_branch: "main",
