@@ -1,7 +1,7 @@
 .card-swap-shell {
   position: relative;
-  width: min(100% - 1rem, 20.5rem);
-  margin: clamp(1rem, 3vh, 1.75rem) 0 1.65rem;
+  width: min(calc(100% - 1.15rem), 21rem);
+  margin: clamp(1.15rem, 4vh, 2rem) auto 1.65rem;
 }
 
 .card-swap-deck {
@@ -107,12 +107,12 @@
 
 .card-swap-name {
   font-family: var(--font-display, var(--sans));
-  font-size: clamp(1.2rem, 3.2vw, 1.85rem);
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.12;
   color: var(--ink);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   word-break: normal;
 }
 
@@ -130,6 +130,7 @@
 
 .card-swap-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
@@ -262,4 +263,12 @@
   .card-swap-pack {
     display: none;
   }
+}
+
+@media (max-width: 46rem) {
+  .card-swap-shell { width: min(calc(100% - 1.15rem), 15rem); margin-block: 1rem; }
+  .card-swap-deck { min-height: 0; }
+  .card-swap-front { grid-template-columns: minmax(0, 1fr) 36px; }
+  .card-swap-main { padding: 1rem; }
+  .card-swap-foot { gap: .35rem; }
 }

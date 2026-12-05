@@ -36,7 +36,8 @@ export function wrapArchetypes({ main, additional = [], bonus, tier } = {}) {
   return [...archetypes.values()];
 }
 
-function recapSlides({ year, summary, archetypes }) {
+function recapSlides(wrap) {
+  const { year, summary, archetypes, activity } = wrap;
   const { month, weekday } = contributionPeaks(summary);
   const stat = (id, chapter, text, data = {}) => ({ id, chapter, text, receiptIds: [], stat: true, ...data });
   const peakData = ({ count, names }) => ({
@@ -44,6 +45,9 @@ function recapSlides({ year, summary, archetypes }) {
     ...(names.length ? { highlight: names.join(" · ") } : { caption: "No contributions this year yet." }),
   });
   const earned = wrapArchetypes(archetypes);
+  const activityDetails = activityScenes(wrap).filter(({ id }) =>
+    ["stats-repos", "stats-year-activity", "stats-collaboration"].includes(id));
+  const commit = activity?.firstCommit;
   return [
     stat("intro", "opening", `Your GitHub Wrap ${year}`, { visual: "calendar" }),
     stat("profile", "achievements", `Let’s go, ${summary.name}!`, { avatarUrl: summary.avatarUrl, ...(earned.length && { archetypes: earned }) }),
@@ -62,6 +66,13 @@ function recapSlides({ year, summary, archetypes }) {
     stat("stars", "projects", "Stars across your repositories", {
       metric: { value: summary.stars, label: "Stars" }, caption: "Current stars on all public repositories you own.",
     }),
+    ...activityDetails,
+    ...(commit ? [{
+      id: "first-commit-medal", chapter: "milestone", cardDesign: "medal", receiptIds: [],
+      text: "Your first observed commit.", date: MILESTONE_DATE.format(new Date(commit.date)),
+      caption: [commit.repo, commit.title].filter(Boolean).join(" · "),
+      action: { label: "View commit on GitHub", url: commit.url },
+    }] : []),
     stat("share-card", "ending", "Your share card"),
   ];
 }

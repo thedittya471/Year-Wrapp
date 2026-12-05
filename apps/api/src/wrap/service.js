@@ -94,8 +94,14 @@ export function createWrapService({ github, cache, config, log = () => {} }) {
       ]);
       if (!result) return yearBeforeAccount(year);
       const { id, login, wrap } = result;
-      wrap.archetypes = snapshot ? describeArchetype(snapshot, summarizeActivity(snapshot, timeZone), { timeZone, thresholds })
-        : { main: UNDEFINED_ARCHETYPE };
+      if (snapshot) {
+        const activity = summarizeActivity(snapshot, timeZone);
+        const { activeDays, activeWeeks, repositories, counts, topRepos, cadence, firstCommit } = activity;
+        wrap.activity = { activeDays, activeWeeks, repositories, counts, topRepos, cadence, firstCommit };
+        wrap.archetypes = describeArchetype(snapshot, activity, { timeZone, thresholds });
+      } else {
+        wrap.archetypes = { main: UNDEFINED_ARCHETYPE };
+      }
       if (!validateWrap({ ...wrap, releasedYears: [year] }).ok) throw new GithubError("bad_response");
       const reasons = wrap.summary.calendarSource === "api" ? ["calendar:public_profile_unavailable"]
         : wrap.summary.previousCalendar === null ? ["calendar:previous_year_unavailable"] : [];

@@ -33,7 +33,7 @@ function Count({ value, reduced }) {
   );
 }
 
-function MonthChart({ months }) {
+function MonthChart({ months, reduced }) {
   const peak = Math.max(1, ...months);
   return (
     <SpotlightCard
@@ -53,7 +53,12 @@ function MonthChart({ months }) {
                 {MONTH_LONG.format(date)} {days} active {days === 1 ? "day" : "days"}
               </span>
               <span className={styles.monthTrack} aria-hidden="true">
-                <i style={{ height: `${(100 * days) / peak}%` }} />
+                <motion.i
+                  style={{ height: `${(100 * days) / peak}%` }}
+                  initial={reduced ? false : { scaleY: 0 }}
+                  animate={{ scaleY: 1 }}
+                  transition={{ duration: reduced ? 0 : .65, delay: reduced ? 0 : .38 + index * .045, ease: ARRIVAL }}
+                />
               </span>
               <span className={styles.monthLabel} aria-hidden="true">
                 {MONTH_SHORT.format(date)}
@@ -186,7 +191,7 @@ export default function WrapStats({ scene, reduced }) {
           reduced={reduced}
         />
       )}
-      {scene.months?.length > 0 && <MonthChart months={scene.months} />}
+      {scene.months?.length > 0 && <MonthChart months={scene.months} reduced={reduced} />}
       {scene.facts?.length > 0 && (
         <dl className={styles.statFacts}>
           {scene.facts.map(([value, label]) => (

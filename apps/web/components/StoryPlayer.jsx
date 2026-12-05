@@ -122,7 +122,8 @@ export default function StoryPlayer({ wrap, header, demo }) {
   const palette = cardPalettes[art ? "Volt" : scene.palette];
   const confettiColors = useMemo(() => [palette[2], palette[3], palette[4], palette[1]], [palette]);
   const confetti = index === last ? "both" : CONFETTI[scene.chapter];
-  const Card = recapCards[scene.type];
+  const cardDesign = scene.cardDesign ?? scene.type;
+  const Card = recapCards[cardDesign];
   const [ground, ink, pop, flare, glow] = palette;
   const byId = new Map(wrap.receipts.map((receipt) => [receipt.id, receipt]));
   const evidence = scene.receiptIds.map((id) => byId.get(id)).filter(Boolean);
@@ -161,7 +162,7 @@ export default function StoryPlayer({ wrap, header, demo }) {
     return () => clearTimeout(timer);
   }, [index, beat, last]);
 
-  const designKey = scene.octoberRun || scene.stat || art ? "default" : (scene.type ?? "default");
+  const designKey = scene.octoberRun || scene.stat || art ? "default" : (cardDesign ?? "default");
   const surfaceMotion = DESIGN_MOTION[designKey] ?? DESIGN_MOTION.default;
 
   const neutral = () => { tiltX.set(0); tiltY.set(0); };
@@ -278,10 +279,10 @@ export default function StoryPlayer({ wrap, header, demo }) {
             data-scene-id={scene.id}
             data-chapter={scene.chapter}
             data-art={art ?? undefined}
-            data-card-design={scene.octoberRun || scene.stat || art ? undefined : scene.type}>
+            data-card-design={scene.octoberRun || scene.stat || art ? undefined : cardDesign}>
             <div className={styles.backdrop} aria-hidden="true">
               <motion.div className={styles.depth} style={reduced ? undefined : { x: trailX, y: trailY }}>
-                <WrappedSlideBackdrop chapter={scene.chapter} pop={pop} flare={flare} reduced={Boolean(reduced)} art={art} />
+                <WrappedSlideBackdrop chapter={scene.chapter} pop={pop} flare={flare} reduced={Boolean(reduced)} art={art} hidePortal={scene.id === "stats-collaboration"} />
                 {art && <motion.div className={styles.sceneArt}
                   initial={reduced ? false : { scale: 1.08, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
                   transition={{ duration: reduced ? 0 : .7, ease: ARRIVAL, delay: nav > 0 ? .08 : 0 }} />}

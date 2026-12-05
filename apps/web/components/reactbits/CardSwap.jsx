@@ -14,6 +14,7 @@ export default function CardSwap({ items, packTitle = "Your Top Projects", itemL
   const isLast = index + 1 >= items.length;
   const action = isLast ? "Replay pack" : "Show next card";
   const buttonLabel = `Rank ${index + 1}, ${current.name}, ${current.detail}. ${action}`;
+  const nameBreak = current.name.indexOf("/") + 1;
   const titleLines = packTitle.split(" ");
 
   return (
@@ -59,7 +60,7 @@ export default function CardSwap({ items, packTitle = "Your Top Projects", itemL
                   #{String(index + 1).padStart(2, "0")} · TOP {items.length}
                 </span>
               </span>
-              <strong className="card-swap-name">{current.name}</strong>
+              <strong className="card-swap-name">{current.name.slice(0, nameBreak)}<wbr />{current.name.slice(nameBreak)}</strong>
               <span className="card-swap-divider" />
               <span className="card-swap-detail">{current.detail}</span>
               <span className="card-swap-foot">
