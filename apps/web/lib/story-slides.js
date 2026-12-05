@@ -59,7 +59,9 @@ function recapSlides(wrap) {
       metric: { value: summary.contributions, label: "GitHub contributions" },
     }),
     stat("languages", "languages", "Your top languages", {
-      languageShares: languageBreakdown(summary), caption: "Share of code bytes across your public, non-forked repositories.",
+      ...(summary.languages.length
+        ? { languageShares: languageBreakdown(summary), caption: `Share of code bytes in your public, non-forked repositories pushed to in ${year}.` }
+        : { caption: `No code pushed to your public repositories in ${year} yet.` }),
     }),
     stat("month", "season", "Busiest month", peakData(month)),
     stat("weekday", "care", "Busiest day of the week", peakData(weekday)),

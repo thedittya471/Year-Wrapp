@@ -16,7 +16,7 @@ const RECAP_QUERY = `query WrapRecap($login: String!, $from: DateTime!, $to: Dat
         contributionCalendar { weeks { contributionDays { date contributionCount } } }
       }
       repositories(first: 100, after: $after, ownerAffiliations: [OWNER], privacy: PUBLIC, orderBy: {field: STARGAZERS, direction: DESC}) {
-        nodes { id isFork stargazerCount languages(first: 100) { ${LANGUAGES} } }
+        nodes { id isFork createdAt pushedAt stargazerCount languages(first: 100) { ${LANGUAGES} } }
         pageInfo { hasNextPage endCursor }
       }
     }
@@ -146,7 +146,9 @@ export async function collectRecap(session, { username, year, window }) {
         if (seen.has(repo.id)) continue;
         seen.add(repo.id);
         stars += repo.stargazerCount;
-        if (repo.isFork) continue;
+        // Languages describe this edition: only repositories created before its end and pushed to since it began,
+        // so a large repo untouched for years cannot dominate.
+        if (repo.isFork || !(repo.pushedAt >= window.start && repo.createdAt < window.end)) continue;
         let languages = repo.languages;
         while (languages) {
           for (const { size, node } of languages.edges) {

@@ -66,6 +66,8 @@ test("real two-origin recap combines the calendar and public activity details", 
   await expect(pie.locator("[data-language-center]")).toHaveText("10%Other");
   await expect(page.getByRole("listitem")).toHaveCount(6);
   await expect(page.getByText("Java", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Haskell", { exact: true })).toHaveCount(0); // big repo untouched since 2023
+  await expect(page.getByText("Share of code bytes in your public, non-forked repositories pushed to in 2026.")).toBeVisible();
   await go(page, 6);
   await expect(page.getByText("September", { exact: true })).toBeVisible();
   await go(page, 7);
@@ -91,7 +93,7 @@ test("real two-origin recap combines the calendar and public activity details", 
   await expect(page.getByRole("button", { name: "Animate badge" })).toBeVisible();
   await expect(page.getByRole("link", { name: /View commit on GitHub/ })).toHaveAttribute("href", /\/commit\/refactor-0$/);
   await toEnd(page);
-  await expect(page.getByRole("img", { name: /Refactor Addict.*Contributions 11.*Longest streak 3 days.*Public repo stars 36.*Busiest month September.*Busiest weekday Wednesday/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Refactor Addict.*Contributions 11.*Longest streak 3 days.*Public repo stars 40.*Busiest month September.*Busiest weekday Wednesday/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /Commits credited/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Share card" }).click();
   expect(await page.evaluate(() => window.sharedCard)).toMatch(/-github-wrap-2026\.png$/);
@@ -135,7 +137,7 @@ test("an unavailable public calendar uses labeled GitHub API totals", async ({ r
   expect(response.ok()).toBe(true);
   const { coverage, summary } = await response.json();
   expect(coverage.label).toMatch(/^GitHub API contributions/);
-  expect(summary).toMatchObject({ calendarSource: "api", contributions: 5, streak: 2, stars: 36, previousCalendar: null });
+  expect(summary).toMatchObject({ calendarSource: "api", contributions: 5, streak: 2, stars: 40, previousCalendar: null });
 });
 
 test("switching editions keeps the handle", async ({ page }, info) => {

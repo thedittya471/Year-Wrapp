@@ -1,7 +1,7 @@
 // Combine collector results into the Snapshot record (plan section 6).
 // Deterministic: equivalent evidence in any order gives the same snapshot.
 
-export const SCOPE_VERSION = 9; // bump when what is collected changes
+export const SCOPE_VERSION = 10; // bump when what is collected changes
 export const RULES_VERSION = 22; // bump when selection rules or copy change
 export const SOURCES = ["profile", "discovery", "owned_repos", "projects", "collaboration"];
 

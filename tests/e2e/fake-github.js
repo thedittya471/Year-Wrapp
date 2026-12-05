@@ -150,10 +150,12 @@ export function createFakeGithub(state = { outage: false }, demoDate = "") {
           repositories: {
             nodes: after
               ? [
-                  { id: "second-repo", isFork: false, stargazerCount: 9, languages: { edges: [{ node: { name: "Python" }, size: 5 }], pageInfo: { hasNextPage: false } } },
+                  { id: "second-repo", isFork: false, createdAt: "2025-01-01T00:00:00Z", pushedAt: "2026-09-01T00:00:00Z", stargazerCount: 9, languages: { edges: [{ node: { name: "Python" }, size: 5 }], pageInfo: { hasNextPage: false } } },
+                  // Untouched since 2023: its stars count, its languages must not.
+                  { id: "old-repo", isFork: false, createdAt: "2020-01-01T00:00:00Z", pushedAt: "2023-06-03T00:00:00Z", stargazerCount: 4, languages: { edges: [{ node: { name: "Haskell" }, size: 100000 }], pageInfo: { hasNextPage: false } } },
                   { id: "fork", isFork: true, stargazerCount: 4, languages: { edges: [{ node: { name: "Java" }, size: 1000 }], pageInfo: { hasNextPage: false } } },
                 ]
-              : [{ id: "first-repo", isFork: false, stargazerCount: 23, languages: { edges, pageInfo: { hasNextPage: true, endCursor: "languages-next" } } }],
+              : [{ id: "first-repo", isFork: false, createdAt: "2025-01-01T00:00:00Z", pushedAt: "2026-09-01T00:00:00Z", stargazerCount: 23, languages: { edges, pageInfo: { hasNextPage: true, endCursor: "languages-next" } } }],
             pageInfo: { hasNextPage: !after, endCursor: after ? null : "repos-next" },
           },
         } } });
