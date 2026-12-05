@@ -14,7 +14,7 @@ services:
     restart: unless-stopped
     environment:
       PORT: 3001
-      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:?set FRONTEND_ORIGIN in .env}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       ARCHETYPE_THRESHOLDS: ${ARCHETYPE_THRESHOLDS:-}
       RELEASED_YEARS: ${RELEASED_YEARS:-2026}

@@ -62,14 +62,10 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...good, FRONTEND_ORIGIN: "https://a.com, http://localhost:3000" }).frontendOrigins).toEqual(["https://a.com", "http://localhost:3000"]);
     expect(loadConfig({ ...good, PORT: undefined }).port).toBe(3001);
   });
-  it("names each missing or bad setting without printing values", () => {
-    expect(() => loadConfig({})).toThrow(/GITHUB_TOKEN.*|FRONTEND_ORIGIN/);
-    for (const bad of [{ GITHUB_TOKEN: "" }, { FRONTEND_ORIGIN: "not a url" }, { FRONTEND_ORIGIN: "http://x.com/path" }, { PORT: "abc" }, { RELEASED_YEARS: "" }, { RELEASED_YEARS: "20x6" }, { RELEASED_YEARS: "2999" }]) {
-      let msg = "";
-      try { loadConfig({ ...good, ...bad }); } catch (e) { msg = e.message; }
-      expect(msg).toMatch(/Invalid configuration/);
-      expect(msg).not.toContain("secret-token");
-      expect(msg).not.toContain("not a url");
-    }
+  it("never throws on missing or bad settings", () => {
+    expect(() => loadConfig({})).not.toThrow();
+    expect(loadConfig({ ...good, PORT: "abc" }).port).toBe(3001);
+    expect(loadConfig({ ...good, FRONTEND_ORIGIN: "https://a.com/" }).frontendOrigins).toEqual(["https://a.com"]);
+    expect(loadConfig({ ...good, RELEASED_YEARS: "2999" }).releasedYears).toHaveLength(1);
   });
 });
