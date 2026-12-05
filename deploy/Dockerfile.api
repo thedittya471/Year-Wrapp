@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1
+ARG NODE_VERSION=26.10.0
+FROM node:${NODE_VERSION}-alpine AS base
+RUN npm install -g pnpm@11.5.3
+WORKDIR /app
+
+FROM base AS deps
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY apps/api/package.json apps/api/
+COPY packages/contracts/package.json packages/contracts/
+RUN pnpm install --frozen-lockfile --prod --filter @wrap/api...
+
+FROM base AS runtime
+ENV NODE_ENV=production
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/api/node_modules ./apps/api/node_modules
+COPY package.json pnpm-workspace.yaml ./
+COPY apps/api ./apps/api
+COPY packages/contracts ./packages/contracts
+USER node
+WORKDIR /app/apps/api
+EXPOSE 3001
+CMD ["node", "src/server.js"]
