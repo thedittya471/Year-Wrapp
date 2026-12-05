@@ -28,7 +28,7 @@ const go = async (page, number) => {
 const toEnd = async (page) => go(page, Number(await scene(page).getAttribute("aria-valuemax")));
 const fulfill = (page, body, status = 200) => page.route("**/api/wrap*", (r) => r.fulfill({ status, json: body }));
 
-test("real two-origin nine-slide recap uses the calendar and all public repository pages", async ({ page, request, isMobile }, info) => {
+test("real two-origin recap combines the calendar and public activity details", async ({ page, request, isMobile }, info) => {
   const w = watch(page);
   await page.addInitScript(() => {
     Object.defineProperties(navigator, {
@@ -40,7 +40,7 @@ test("real two-origin nine-slide recap uses the calendar and all public reposito
   await expect(page.getByRole("radio", { name: "Connect GitHub" })).toHaveCount(0);
   expect((await request.get(`${API}/api/github/session`)).status()).toBe(404);
   await submit(page, handle(info, "meera"));
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 9");
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 13");
   await expect(page.getByText(/Public GitHub profile contributions through/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your GitHub Wrap 2026" })).toBeVisible();
   await go(page, 2);
@@ -73,6 +73,23 @@ test("real two-origin nine-slide recap uses the calendar and all public reposito
   await expect(page.getByText("Wednesday", { exact: true })).toBeVisible();
   await go(page, 8);
   await expect(page.getByRole("heading", { name: "Stars across your repositories" })).toBeVisible();
+  await go(page, 9);
+  await expect(page.getByRole("heading", { name: "Your top projects." })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Rank 1, example\/docs-project,/ })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Project rankings" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Go to scene 10", exact: true }).click();
+  const months = page.getByRole("list", { name: "Observed active days by month" });
+  const peakBar = months.locator("[data-peak=true] i");
+  await expect(peakBar).toHaveCSS("transform", "matrix(1, 0, 0, 0, 0, 0)");
+  await expect(peakBar).toHaveCSS("transform", "none");
+  await expect(months).toContainText("October 2 active days");
+  await go(page, 11);
+  await expect(page.getByRole("heading", { name: "How you collaborated." })).toBeVisible();
+  await expect(page.getByText("PRs opened", { exact: true })).toBeVisible();
+  await go(page, 12);
+  await expect(page.getByRole("heading", { name: "Your first observed commit." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Animate badge" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /View commit on GitHub/ })).toHaveAttribute("href", /\/commit\/refactor-0$/);
   await toEnd(page);
   await expect(page.getByRole("img", { name: /Refactor Addict.*Contributions 11.*Longest streak 3 days.*Public repo stars 36.*Busiest month September.*Busiest weekday Wednesday/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /Commits credited/ })).toHaveCount(0);
@@ -98,7 +115,7 @@ test("real two-origin nine-slide recap uses the calendar and all public reposito
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(compare).toBeFocused();
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 9 of 9");
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 13 of 13");
   const [download] = await Promise.all([
     page.waitForEvent("download"), page.getByRole("link", { name: "Download PNG" }).click(),
   ]);
@@ -109,7 +126,7 @@ test("real two-origin nine-slide recap uses the calendar and all public reposito
   await expect(page.getByText("Choose your ending")).toHaveCount(0);
 
   await go(page, 1);
-  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 9");
+  await expect(scene(page)).toHaveAttribute("aria-valuetext", "Scene 1 of 13");
   expect(w.wraps).toBe(1); // navigation and replay use the original response
 });
 

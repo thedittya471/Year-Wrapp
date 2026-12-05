@@ -282,10 +282,17 @@ function MedalCard({ children, reduced }) {
   return (
     <SpotlightCard className={styles.medalShell} theme="dark" spotlightColor="#d9f875" intensity={0.22} borderGlow={0.75} grain={0.18}>
       <div ref={medal} className={styles.medalCard}>
-        <span className={styles.foilTag}>2026Wrapped</span>
+        <div className={styles.medalCopy}>
+          {children}
+          {!reduced && (
+            <button className={styles.action} type="button" onClick={() => setReplay((value) => value + 1)}>
+              <Award /> Animate badge
+            </button>
+          )}
+        </div>
         <TiltedCard
-          containerWidth="clamp(8.5rem, 26vmin, 14rem)"
-          containerHeight="clamp(8.5rem, 26vmin, 14rem)"
+          containerWidth="min(100%, clamp(10rem, 44vmin, 23rem))"
+          containerHeight="clamp(10rem, 44vmin, 23rem)"
           imageWidth="100%"
           imageHeight="100%"
           rotateAmplitude={14}
@@ -296,15 +303,11 @@ function MedalCard({ children, reduced }) {
         >
           <div className={styles.medalDisplay} aria-hidden="true">
             <span data-rays />
-            <Award data-badge strokeWidth={1.15} />
+            <div className={styles.medalFace} data-badge>
+              <Award strokeWidth={1.35} />
+            </div>
           </div>
         </TiltedCard>
-        {children}
-        {!reduced && (
-          <button className={styles.action} type="button" onClick={() => setReplay((value) => value + 1)}>
-            <Award /> Animate badge
-          </button>
-        )}
       </div>
     </SpotlightCard>
   );

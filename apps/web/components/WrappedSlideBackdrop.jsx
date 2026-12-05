@@ -103,11 +103,11 @@ function WarpStreaks({ pop, flare, reduced }) {
   return <canvas ref={canvasRef} className={styles.streaksCanvas} aria-hidden="true" />;
 }
 
-export default function WrappedSlideBackdrop({ chapter, pop, flare, reduced, art }) {
+export default function WrappedSlideBackdrop({ chapter, pop, flare, reduced, art, hidePortal }) {
   const colors = THERMAL_STOPS[chapter] ?? THERMAL_STOPS.default;
   const dualCornerHeatwave = chapter === "opening" || chapter === "ending";
   const angledPlume = chapter === "activity" || chapter === "launches";
-  const stadiumPortal = chapter === "milestone" || chapter === "care";
+  const stadiumPortal = !hidePortal && (chapter === "milestone" || chapter === "care");
   const streakField = chapter === "cadence" || chapter === "season" || chapter === "october";
   const mosaicField = chapter === "achievements" || chapter === "languages" || chapter === "base";
   const globeOrb = chapter === "projects" || chapter === "crossing";

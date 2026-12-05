@@ -104,6 +104,7 @@
 .headline { margin: 0; font-family: var(--font-display, var(--sans)); font-size: clamp(2.15rem, 6vw, 5.15rem); font-weight: 800; line-height: 1.02; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; }
 .scene[data-chapter="milestone"] .headline, .scene[data-chapter="crossing"] .headline { font-size: clamp(1.85rem, 4.6vw, 4rem); max-width: 24ch; }
 .scene[data-card-design="terminal"] .headline { font-size: clamp(1.95rem, 5.2vw, 4.2rem); }
+.scene[data-card-design="medal"] .headline { font-size: clamp(1.75rem, 4vw, 3.65rem); text-wrap: pretty; }
 .caption { color: var(--soft); margin: 1rem 0 0; max-width: 45ch; overflow-wrap: anywhere; }
 .statScene { width: min(100%, 56rem); margin-inline: auto; }
 .statHeadline { margin: 0; max-width: 20ch; font-family: var(--font-display, var(--sans)); font-size: clamp(1.9rem, 4.8vw, 4.25rem); font-weight: 800; line-height: 1.02; letter-spacing: -.035em; font-variant-numeric: tabular-nums; text-wrap: balance; overflow-wrap: anywhere; }
@@ -196,6 +197,51 @@
 .statFacts div { display: flex; flex-direction: column-reverse; gap: .35rem; border-top: 1px solid var(--line); padding-top: .5rem; }
 .statFacts dd { margin: 0; color: var(--pop); font-family: var(--font-display, var(--sans)); font-size: clamp(1.65rem, 4.4vw, 2.9rem); line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
 .statFacts dt { color: var(--soft); font-size: .84rem; font-variant-numeric: tabular-nums; }
+.statScene[data-stat="stats-collaboration"] {
+  display: grid;
+  width: min(100%, 72rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "headline facts" "caption facts";
+  column-gap: clamp(1.75rem, 6vw, 6rem);
+}
+[data-stat="stats-collaboration"] .statHeadline {
+  grid-area: headline;
+  align-self: end;
+  max-width: none;
+  font-size: clamp(1.85rem, 4vw, 3.5rem);
+}
+[data-stat="stats-collaboration"] .caption { grid-area: caption; align-self: start; }
+[data-stat="stats-collaboration"] .statFacts {
+  grid-area: facts;
+  align-self: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin: 0;
+  border-block-end: 1px solid var(--line);
+}
+[data-stat="stats-collaboration"] .statFacts div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 1rem;
+  padding-block: clamp(.85rem, 2.5dvh, 1.5rem);
+}
+[data-stat="stats-collaboration"] .statFacts dt { color: var(--ink); font-size: clamp(1rem, 2vw, 1.3rem); font-weight: 650; }
+[data-stat="stats-collaboration"] .statFacts dd { font-size: clamp(2.3rem, 5vw, 4rem); text-align: end; }
+.statScene[data-stat="stats-repos"] { text-align: center; }
+[data-stat="stats-repos"] :is(.statHeadline, .caption) { margin-inline: auto; }
+[data-stat="stats-repos"] .statHeadline > span { justify-content: center; }
+@media (max-width: 46rem) {
+  .statScene[data-stat="stats-collaboration"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "headline" "facts" "caption";
+    row-gap: 1rem;
+  }
+  .statScene[data-stat="stats-collaboration"] .caption { margin: 0; }
+  [data-stat="stats-year-activity"] .statFacts:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .monthCard {
   margin-top: 1.25rem;
   padding: clamp(1rem, 2.5vw, 1.75rem);
@@ -206,9 +252,13 @@
 .monthChart { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: clamp(.25rem, 1vw, .65rem); margin: 0; padding: 0; list-style: none; }
 .monthChart li { min-width: 0; text-align: center; }
 .monthTrack { display: flex; align-items: end; height: clamp(3.5rem, 14dvh, 9.5rem); border-bottom: 1px solid var(--line); }
-.monthTrack i { display: block; width: 100%; border-radius: .35rem .35rem 0 0; background: color-mix(in srgb, var(--pop) 48%, var(--ground)); }
+.monthTrack i { display: block; width: 100%; transform-origin: center bottom; border-radius: .35rem .35rem 0 0; background: color-mix(in srgb, var(--pop) 48%, var(--ground)); }
 .monthChart [data-peak="true"] .monthTrack i { background: var(--pop); box-shadow: 0 0 18px color-mix(in srgb, var(--pop) 45%, transparent); }
 .monthLabel { display: block; margin-top: .45rem; color: var(--soft); font: 600 clamp(.55rem, 1.5vw, .79rem) var(--mono); }
+@media (max-width: 380px) {
+  .monthCard { padding-inline: .65rem; }
+  .monthChart { gap: .15rem; }
+}
 .stackShell { position: relative; width: min(100% - 1rem, 34rem); margin: clamp(1.15rem, 4vh, 2rem) 0 1.65rem; }
 .stack {
   position: relative;
