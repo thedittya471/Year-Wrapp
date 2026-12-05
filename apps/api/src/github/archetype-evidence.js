@@ -241,7 +241,7 @@ export async function collectArchetypeSnapshot(session, { username, window, time
         seen.add(id);
         const message = typeof c.message === "string" ? c.message : "";
         const lines = Number.isSafeInteger(c.additions) && Number.isSafeInteger(c.deletions) ? c.additions + c.deletions : undefined;
-        artifacts.push({ id, kind: "commit", repoId: item.repo.id, title: title(message), sha: c.oid, occurredAt, lines,
+        artifacts.push({ id, kind: "commit", repoId: item.repo.id, url: `${item.repo.url}/commit/${c.oid}`, title: title(message), sha: c.oid, occurredAt, lines,
           merge: MERGE.test(message), themes: commitThemes(message), infra: ARCHITECTURE.filter(([, p]) => p.test(message)).map(([name]) => name),
           ...(creditsAiCoauthor(message) && { aiCoauthor: true }) });
         activity(id, item.repo.id, "commit_authored", occurredAt);

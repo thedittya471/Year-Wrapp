@@ -161,9 +161,19 @@ export function createFakeGithub(state = { outage: false }, demoDate = "") {
       if (query.includes("query WrapArchetype")) { // all five split profile queries read from one combined answer
         const owner = profileData().repositoryOwner;
         const none = { totalCount: 0, nodes: [] };
+        const list = (nodes) => ({ totalCount: nodes.length, nodes });
+        const docs = { id: "R_mdocs", nameWithOwner: "example/docs-project", url: "https://github.com/example/docs-project", isFork: false, isPrivate: false,
+          createdAt: "2021-01-01T00:00:00Z", primaryLanguage: null, owner: { id: "U_proj" } };
+        const open = ["first-pr", "october-first-pr", "december-closer", "closed-pr"].includes(login);
+        const [created, merged] = login === "sept-upstream" ? ["2026-08-04T08:00:00Z", "2026-08-11T12:00:00Z"] : ["2026-10-04T08:00:00Z", "2026-10-11T12:00:00Z"];
+        const pullRequests = noPr ? none : list([{ pullRequest: { id: "PR_1", title: "Fix typo in install guide", url: "https://github.com/example/docs-project/pull/42",
+          createdAt: created, mergedAt: open ? null : merged, repository: docs } }]);
+        const reviews = list((login === "lights-on" ? ["07-14", "08-18", "09-22"] : login === "review-buddy" ? ["08-18"] : [])
+          .map((date, i) => ({ occurredAt: `2026-${date}T10:00:00Z`, pullRequestReview: { id: `RV_${i}` }, repository: docs })));
+        const issues = list(login === "issue-scout" ? [{ occurredAt: "2026-08-05T10:00:00Z", issue: { id: "ISSUE_1", repository: docs } }] : []);
         const commitCount = restCommits().length;
         return json({ data: { repositoryOwner: { __typename: "User", id, login, createdAt: owner.createdAt,
-          contributionsCollection: { hasAnyRestrictedContributions: false, pullRequestContributions: none, pullRequestReviewContributions: none, issueContributions: none,
+          contributionsCollection: { hasAnyRestrictedContributions: false, pullRequestContributions: pullRequests, pullRequestReviewContributions: reviews, issueContributions: issues,
             commitContributionsByRepository: owner.contributionsCollection.commitContributionsByRepository
               .map(({ repository }) => ({ contributions: { totalCount: commitCount }, repository: { primaryLanguage: null, ...repository } })) },
           repositories: { totalCount: ownedRepos().length, nodes: ownedRepos().map((r) => ({ id: r.node_id, nameWithOwner: r.full_name, url: r.html_url,
