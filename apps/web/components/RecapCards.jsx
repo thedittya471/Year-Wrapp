@@ -5,7 +5,7 @@ import { Award, BookOpen, Compass, Layers, Mountain, Radio, RotateCcw, Sparkles,
 import { motion } from "motion/react";
 import ExpeditionTerrain from "./ExpeditionTerrain.jsx";
 import SpotlightCard from "./reactbits/SpotlightCard.jsx";
-import TiltedCard from "./reactbits/TiltedCard.jsx";
+import GlareHover from "./reactbits/GlareHover.jsx";
 import styles from "./RecapCards.module.css";
 
 // A leap year can touch 54 Monday-based weeks, including partial boundary weeks.
@@ -290,16 +290,12 @@ function MedalCard({ children, reduced }) {
             </button>
           )}
         </div>
-        <TiltedCard
-          containerWidth="min(100%, clamp(10rem, 44vmin, 23rem))"
-          containerHeight="clamp(10rem, 44vmin, 23rem)"
-          imageWidth="100%"
-          imageHeight="100%"
-          rotateAmplitude={14}
-          glare={0.55}
+        <GlareHover
+          width="min(100%, clamp(10rem, 44vmin, 23rem))"
+          height="clamp(10rem, 44vmin, 23rem)"
+          glareOpacity={reduced ? 0 : 0.22}
           glareColor="#d9f875"
-          showTooltip={false}
-          intro={false}
+          borderRadius="var(--radius-card)"
         >
           <div className={styles.medalDisplay} aria-hidden="true">
             <span data-rays />
@@ -307,7 +303,7 @@ function MedalCard({ children, reduced }) {
               <Award strokeWidth={1.35} />
             </div>
           </div>
-        </TiltedCard>
+        </GlareHover>
       </div>
     </SpotlightCard>
   );

@@ -1,227 +1,115 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import Heatwave from "./reactbits/Heatwave";
-import Wrapped3DOrb from "./Wrapped3DOrb";
+import Antigravity from "./reactbits/Antigravity.jsx";
+import FluxLines from "./reactbits/FluxLines.jsx";
+import GhostFibers from "./reactbits/GhostFibers.jsx";
+import GradientASCII from "./reactbits/GradientASCII.jsx";
+import GridScan from "./reactbits/GridScan.jsx";
+import HoloMosaic from "./reactbits/HoloMosaic.jsx";
+import LaserFlow from "./reactbits/LaserFlow.jsx";
+import LightTunnel from "./reactbits/LightTunnel.jsx";
+import Lightfall from "./reactbits/Lightfall.jsx";
+import LineSpiral from "./reactbits/LineSpiral.jsx";
+import NeonGlyphs from "./reactbits/NeonGlyphs.jsx";
+import PixelBlast from "./reactbits/PixelBlast.jsx";
+import PrismaticBurst from "./reactbits/PrismaticBurst.jsx";
 import styles from "./WrappedSlideBackdrop.module.css";
 
-const THERMAL_STOPS = {
-  opening: ["#2f3694", "#5aa6e8", "#9ce0d8", "#d9f875", "#ff9d6e"],
-  ending: ["#3d2f99", "#69a6ef", "#b7e4df", "#d9f875", "#ff785c"],
-  activity: ["#233229", "#5c8c38", "#b2de76", "#d9f875", "#ff8d63"],
-  launches: ["#2e3088", "#6d67e4", "#a1a2f7", "#d9f875", "#ff785c"],
-  default: ["#1f2e3a", "#5f8c46", "#b2de76", "#d9f875", "#ff8d63"],
+const SLIDE_BACKGROUNDS = {
+  intro: "HoloMosaic",
+  profile: "GhostFibers",
+  streak: "FluxLines",
+  contributions: "GradientASCII",
+  languages: "NeonGlyphs",
+  month: "Lightfall",
+  weekday: "Antigravity",
+  stars: "LightTunnel",
+  "stats-repos": "PixelBlast",
+  "stats-year-activity": "LineSpiral",
+  "stats-collaboration": "LaserFlow",
+  "first-commit-medal": "PrismaticBurst",
+  "share-card": "GridScan",
+  "stats-achievements": "GhostFibers",
+  "stats-first-commit": "PrismaticBurst",
+  "stats-first-release": "LightTunnel",
+  "stats-projects-started": "PixelBlast",
+  "stats-language-count": "GradientASCII",
+  "stats-languages": "NeonGlyphs",
+  "stats-prs-merged": "FluxLines",
 };
 
-const MOSAIC_CELLS = Array.from({ length: 24 }, (_, i) => i);
+const CHAPTER_FALLBACKS = {
+  opening: "HoloMosaic",
+  achievements: "GhostFibers",
+  season: "Lightfall",
+  activity: "GradientASCII",
+  languages: "NeonGlyphs",
+  care: "Antigravity",
+  projects: "PixelBlast",
+  launches: "LightTunnel",
+  milestone: "PrismaticBurst",
+  crossing: "LaserFlow",
+  base: "FluxLines",
+  ending: "GridScan",
+};
 
-function WarpStreaks({ pop, flare, reduced }) {
-  const canvasRef = useRef(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return undefined;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return undefined;
-
-    let raf = 0;
-    let width = 0;
-    let height = 0;
-    const start = performance.now();
-
-    const rays = Array.from({ length: 56 }, (_, i) => {
-      const seed = Math.sin(i * 78.233 + 13.7) * 43758.5453;
-      const frac = seed - Math.floor(seed);
-      return {
-        angle: (i / 56) * Math.PI * 2 + (frac - 0.5) * 0.08,
-        speed: 0.22 + frac * 0.45,
-        offset: frac,
-        length: 0.14 + (i % 5) * 0.055,
-        width: i % 4 === 0 ? 2.1 : 1.15,
-        tone: i % 3 === 0 ? "pop" : i % 3 === 1 ? "flare" : "white",
-      };
-    });
-
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = Math.max(1, Math.round(rect.width));
-      height = Math.max(1, Math.round(rect.height));
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-
-    const draw = (now) => {
-      const elapsed = reduced ? 0.42 : (now - start) / 1000;
-      ctx.clearRect(0, 0, width, height);
-      const cx = width * 0.5;
-      const cy = height * 0.5;
-      const maxR = Math.hypot(cx, cy) * 1.05;
-      const minR = Math.min(width, height) * 0.16;
-
-      for (const ray of rays) {
-        const progress = (ray.offset + elapsed * ray.speed) % 1;
-        const r0 = minR + progress * (maxR - minR);
-        const r1 = r0 + maxR * ray.length * (0.4 + progress * 0.9);
-        const x0 = cx + Math.cos(ray.angle) * r0;
-        const y0 = cy + Math.sin(ray.angle) * r0;
-        const x1 = cx + Math.cos(ray.angle) * r1;
-        const y1 = cy + Math.sin(ray.angle) * r1;
-        const alpha = Math.sin(progress * Math.PI) * (reduced ? 0.36 : 0.52);
-
-        ctx.strokeStyle =
-          ray.tone === "pop"
-            ? pop || "#d9f875"
-            : ray.tone === "flare"
-              ? flare || "#ff785c"
-              : "#ffffff";
-        ctx.globalAlpha = Math.max(0, alpha);
-        ctx.lineWidth = ray.width;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-
-      if (!reduced) raf = window.requestAnimationFrame(draw);
-    };
-
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    draw(performance.now());
-
-    return () => {
-      window.cancelAnimationFrame(raf);
-      observer.disconnect();
-    };
-  }, [pop, flare, reduced]);
-
-  return <canvas ref={canvasRef} className={styles.streaksCanvas} aria-hidden="true" />;
-}
-
-export default function WrappedSlideBackdrop({ chapter, pop, flare, reduced, art, hidePortal }) {
-  const colors = THERMAL_STOPS[chapter] ?? THERMAL_STOPS.default;
-  const dualCornerHeatwave = chapter === "opening" || chapter === "ending";
-  const angledPlume = chapter === "activity" || chapter === "launches";
-  const stadiumPortal = !hidePortal && (chapter === "milestone" || chapter === "care");
-  const streakField = chapter === "cadence" || chapter === "season" || chapter === "october";
-  const mosaicField = chapter === "achievements" || chapter === "languages" || chapter === "base";
-  const globeOrb = chapter === "projects" || chapter === "crossing";
+export default function WrappedSlideBackdrop({ chapter, slideId, ground, pop, flare, reduced, feature }) {
+  const primary = pop || "#d9f875";
+  const secondary = flare || "#a1a2f7";
+  const base = ground || "#121212";
+  const kind = SLIDE_BACKGROUNDS[slideId] || CHAPTER_FALLBACKS[chapter] || "HoloMosaic";
 
   return (
-    <div className={styles.root} data-chapter-mode={chapter} aria-hidden="true">
-      {!art && dualCornerHeatwave && (
-        <>
-          <div className={styles.cornerTop}>
-            <Heatwave
-              colors={colors}
-              source="top"
-              spacing={1.05}
-              spread={1.25}
-              stretch={1.0}
-              sharpness={1.45}
-              heat={1.0}
-              fill={0.28}
-              haze={0.22}
-              shimmer={reduced ? 0 : 0.28}
-              speed={reduced ? 0 : 0.5}
-              grain={0.26}
-              fade={0.32}
-              opacity={0.86}
-              mouseInteraction={!reduced}
-              clickWave={!reduced}
-              paused={reduced}
-            />
-          </div>
-          <div className={styles.cornerBottom}>
-            <Heatwave
-              colors={colors}
-              source="bottom"
-              spacing={1.05}
-              spread={1.25}
-              stretch={1.0}
-              sharpness={1.45}
-              heat={1.0}
-              fill={0.28}
-              haze={0.22}
-              shimmer={reduced ? 0 : 0.28}
-              speed={reduced ? 0 : 0.45}
-              grain={0.26}
-              fade={0.32}
-              opacity={0.88}
-              mouseInteraction={!reduced}
-              clickWave={!reduced}
-              paused={reduced}
-            />
-          </div>
-        </>
-      )}
-
-      {!art && angledPlume && (
-        <div className={styles.angledPlume}>
-          <Heatwave
-            colors={colors}
-            source="bottom"
-            tilt={-26}
-            spacing={1.1}
-            spread={1.05}
-            stretch={1.15}
-            sharpness={1.35}
-            heat={0.95}
-            fill={0.24}
-            haze={0.2}
-            shimmer={reduced ? 0 : 0.24}
-            speed={reduced ? 0 : 0.45}
-            grain={0.25}
-            fade={0.36}
-            opacity={0.82}
-            mouseInteraction={!reduced}
-            clickWave={!reduced}
-            paused={reduced}
-          />
-        </div>
-      )}
-
-      {!art && stadiumPortal && (
-        <div className={styles.portalWrap}>
-          <div className={styles.portalHalo} />
-          <div className={styles.portalCore} />
-        </div>
-      )}
-
-      {!art && streakField && (
-        <div className={styles.streaksWrap}>
-          <WarpStreaks pop={pop} flare={flare} reduced={reduced} />
-        </div>
-      )}
-
-      {!art && mosaicField && (
-        <div className={styles.mosaicWrap}>
-          <div className={styles.mosaicGrid}>
-            {MOSAIC_CELLS.map((cell) => (
-              <span key={cell} data-lit={cell % 5 === 0 || cell % 7 === 0} />
-            ))}
-          </div>
-          <div className={styles.mosaicGlow} />
-        </div>
-      )}
-
-      {!art && (globeOrb || chapter === "ending") && (
-        <Wrapped3DOrb
-          variant={globeOrb ? "globe" : "relics"}
-          accent={pop || "#d9f875"}
-          secondary={flare || "#ff785c"}
-          reduced={reduced}
-          className={styles.orbWrap}
+    <div className={styles.root} data-feature={feature} data-backdrop-chapter={chapter} data-backdrop-kind={kind} aria-hidden="true">
+      {reduced ? (
+        <div
+          className={styles.reduced}
+          style={{ "--backdrop-pop": primary, "--backdrop-flare": secondary }}
         />
+      ) : (
+        <div className={styles.layer}>
+          {kind === "HoloMosaic" && (
+            <HoloMosaic color={base} metalColor={primary} spectrum="full" tileSize={1} speed={0.42} intensity={0.95} glitter={0.6} grain={0.07} intro={false} />
+          )}
+          {kind === "GhostFibers" && (
+            <GhostFibers glowColor={primary} lineColor={secondary} secondaryColor="#ffffff" speed={0.42} threads={52} volume={0.7} foldGlow={0.85} intro={false} />
+          )}
+          {kind === "FluxLines" && (
+            <FluxLines colors={[primary, secondary, "#ffffff"]} speed={0.45} scale={1.5} glow={1.6} opacity={0.62} mouseInteraction={false} />
+          )}
+          {kind === "GradientASCII" && (
+            <GradientASCII colors={[base, primary, secondary]} speed={0.65} density={0.75} glyphOpacity={0.78} gradientOpacity={0.85} />
+          )}
+          {kind === "NeonGlyphs" && (
+            <NeonGlyphs colors={[primary, secondary, "#ffffff"]} speed={0.16} density={0.12} glow={0.65} opacity={0.58} intro={false} />
+          )}
+          {kind === "Lightfall" && (
+            <Lightfall colors={[primary, secondary]} backgroundColor={base} speed={0.3} glow={0.85} density={0.55} opacity={0.75} />
+          )}
+          {kind === "Antigravity" && (
+            <Antigravity colors={[primary, secondary, "#ffffff"]} count={900} waveSpeed={0.38} particleSize={0.85} autoAnimate />
+          )}
+          {kind === "LightTunnel" && (
+            <LightTunnel cableColor={secondary} pulseColor={primary} tunnelColor={base} speed={0.12} pulseSpeed={1.8} cableCount={48} />
+          )}
+          {kind === "PixelBlast" && (
+            <PixelBlast variant="square" pixelSize={4} color={primary} accentColor={secondary} patternScale={2} enableRipples={false} />
+          )}
+          {kind === "LineSpiral" && (
+            <LineSpiral colors={[primary, secondary, "#ffffff"]} lines={4} layers={3} speed={0.45} glow={0.55} opacity={0.65} intro={false} mouseInteraction={false} />
+          )}
+          {kind === "LaserFlow" && (
+            <LaserFlow color={primary} intensity={1.25} beamWidth={1.3} fog={0.22} speed={0.8} mouseInteraction={false} intro={false} />
+          )}
+          {kind === "PrismaticBurst" && (
+            <PrismaticBurst colors={[primary, secondary, "#ffffff"]} intensity={1.5} speed={0.45} mouseInteraction={false} />
+          )}
+          {kind === "GridScan" && (
+            <GridScan linesColor={secondary} scanColor={primary} cells={8} shading={0.65} />
+          )}
+        </div>
       )}
-
-      <div className={styles.grain} />
-      <div className={styles.vignette} />
+      <div className={styles.scrim} />
     </div>
   );
 }

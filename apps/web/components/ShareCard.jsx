@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import YearComparison from "./YearComparison.jsx";
-import TiltedCard from "./reactbits/TiltedCard.jsx";
+import GlareHover from "./reactbits/GlareHover.jsx";
 import { contributionPeaks, formatPercent, languageBreakdown, wrapArchetypes } from "../lib/story-slides.js";
 import styles from "./StoryPlayer.module.css";
 
@@ -19,9 +19,9 @@ const TITLES = {
 };
 
 const CARD_DEFS = [
-  { id: "self", heading: "Your Developer Self", accent: "#d9f875", swirl: ["#d9f875", "#71e6d8", "#ff785c", "#a1a2f7"] },
-  { id: "moments", heading: "Your Top Moments", accent: "#a1a2f7", swirl: ["#a1a2f7", "#71e6d8", "#d9f875", "#ff785c"] },
-  { id: "year", heading: "Your Year in Code", accent: "#ff785c", swirl: ["#ff785c", "#f5ce6b", "#71e6d8", "#a1a2f7"] },
+  { id: "self", heading: "Your Developer Self", accent: "#d9f875" },
+  { id: "moments", heading: "Your Top Moments", accent: "#a1a2f7" },
+  { id: "year", heading: "Your Year in Code", accent: "#ff785c" },
 ];
 
 const SUMMARY_CARDS = [{ ...CARD_DEFS[0], heading: "Your GitHub Wrap" }];
@@ -39,45 +39,21 @@ function monthlyActivity(cadence, year, asOf) {
   return { months, peak, summary };
 }
 
-function drawThermalTop(ctx, swirlColors) {
-  const topH = 408;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, 540, topH);
-  ctx.clip();
-
-  const blobs = [
-    [120, 120, 260, swirlColors[1], 0.55],
-    [410, 90, 250, swirlColors[2], 0.55],
-    [270, 210, 240, swirlColors[0], 0.5],
-    [450, 290, 220, swirlColors[3], 0.45],
-  ];
-  for (const [x, y, r, color, alpha] of blobs) {
-    const grad = ctx.createRadialGradient(x, y, 8, x, y, r);
-    grad.addColorStop(0, color);
-    grad.addColorStop(0.55, color + "55");
-    grad.addColorStop(1, "rgba(20, 20, 22, 0)");
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 540, topH);
-  }
-
-  ctx.globalAlpha = 0.24;
-  for (let i = 0; i < 6; i++) {
-    ctx.strokeStyle = swirlColors[i % swirlColors.length];
-    ctx.lineWidth = 22 - i * 2;
-    ctx.beginPath();
-    ctx.ellipse(270 + (i % 2 ? 40 : -35), 140 + i * 22, 260 - i * 24, 110 - i * 8, (i - 2) * 0.16, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  ctx.globalAlpha = 1;
-  const fade = ctx.createLinearGradient(0, topH - 110, 0, topH);
-  fade.addColorStop(0, "rgba(20, 20, 22, 0)");
-  fade.addColorStop(1, "#141416");
+function drawPosterArt(ctx, ground, accent) {
+  const width = 540;
+  const height = 408;
+  const glow = ctx.createRadialGradient(width * 0.72, height * 0.28, 12, width * 0.72, height * 0.28, 280);
+  glow.addColorStop(0, `${accent}33`);
+  glow.addColorStop(1, "transparent");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+  const fade = ctx.createLinearGradient(0, height * .42, 0, height);
+  fade.addColorStop(0, "transparent");
+  fade.addColorStop(1, ground);
   ctx.fillStyle = fade;
-  ctx.fillRect(0, topH - 110, 540, 110);
-  ctx.restore();
+  ctx.fillRect(0, 0, width, height + 1);
+  ctx.fillStyle = accent;
+  ctx.fillRect(32, 34, 35, 3);
 }
 
 function drawFooter(ctx, { username, year, accent, note, demo }) {
@@ -88,10 +64,6 @@ function drawFooter(ctx, { username, year, accent, note, demo }) {
   ctx.fillStyle = "#141416";
   ctx.font = "850 13px system-ui";
   ctx.fillText(String(year).slice(-2), 45, 911, 22);
-
-  ctx.fillStyle = accent;
-  ctx.font = "750 15px monospace";
-  ctx.fillText(`GITHUB.COM/WRAPPED · @${username.toUpperCase()}`, 144, 911, 360);
 
   ctx.fillStyle = "#8a8a93";
   ctx.font = "550 13px monospace";
@@ -114,7 +86,7 @@ function renderPoster(cardDef, data, onBlob) {
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1920;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return onBlob(null);
   ctx.scale(2, 2);
 
@@ -137,25 +109,105 @@ function renderPoster(cardDef, data, onBlob) {
 
   ctx.fillStyle = ground;
   ctx.fillRect(0, 0, 540, 960);
-  drawThermalTop(ctx, cardDef.swirl);
+  drawPosterArt(ctx, ground, accent);
 
   if (summary) {
-    tile(32, 92, 476, 200, ground, 22);
-    write(`GitHub Wrap ${year}`, 51, 148, "750 26px system-ui", accent, 438);
-    write(summary.name, 51, 213, "850 48px system-ui", ink, 438);
-    write(`@${username}`, 51, 255, "600 22px system-ui", muted, 438);
-    if (archetype) write(archetype, 51, 282, "750 20px system-ui", accent, 438);
-    for (const [index, [label, value]] of summaryRows(summary).entries()) {
-      const x = index % 2 === 0 ? 38 : 282;
-      const y = 360 + Math.floor(index / 2) * 88;
-      write(label, x, y, "650 17px system-ui", accent, 216);
-      write(value, x, y + 38, "800 32px system-ui", ink, 216);
+    // Subtle atmospheric grid + secondary periwinkle glow
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.035)";
+    ctx.lineWidth = 1;
+    for (let gx = 44; gx < 540; gx += 44) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, 960); ctx.stroke();
     }
-    write("Top languages", 38, 638, "650 17px system-ui", accent);
-    languageBreakdown(summary).forEach(({ name, percent }, index) => {
-      const y = 670 + index * 31;
-      write(name, 38, y, "750 20px system-ui", ink, 365);
-      write(formatPercent(percent), 430, y, "700 17px monospace", accent, 72);
+    for (let gy = 44; gy < 960; gy += 44) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(540, gy); ctx.stroke();
+    }
+    const blGlow = ctx.createRadialGradient(80, 780, 10, 80, 780, 320);
+    blGlow.addColorStop(0, "rgba(161, 162, 247, 0.16)");
+    blGlow.addColorStop(1, "transparent");
+    ctx.fillStyle = blGlow;
+    ctx.fillRect(0, 0, 540, 960);
+
+    // Header pill + identity
+    tile(32, 54, 162, 30, "rgba(217, 248, 117, 0.12)", 15);
+    ctx.strokeStyle = "rgba(217, 248, 117, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(32, 54, 162, 30, 15); ctx.stroke();
+    write(`GITHUB WRAP ${year}`, 48, 74, "750 13px system-ui", accent, 140);
+
+    write(summary.name, 32, 136, "850 44px system-ui", ink, 476);
+    write(`@${username}`, 32, 170, "600 20px system-ui", "#a1a2f7", 240);
+    if (archetype) {
+      const pillW = Math.min(240, Math.max(130, archetype.length * 10.5 + 32));
+      tile(32, 188, pillW, 32, "rgba(255, 255, 255, 0.07)", 16);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.beginPath(); ctx.roundRect(32, 188, pillW, 32, 16); ctx.stroke();
+      write(archetype, 48, 209, "700 15px system-ui", accent, pillW - 24);
+    }
+
+    // Hero Contributions + Streak Banner
+    tile(32, 248, 476, 130, "#191c22", 22);
+    ctx.strokeStyle = "rgba(217, 248, 117, 0.35)";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath(); ctx.roundRect(32, 248, 476, 130, 22); ctx.stroke();
+
+    write("CONTRIBUTIONS", 54, 282, "750 13px system-ui", accent, 200);
+    write(summary.contributions.toLocaleString("en-US"), 54, 348, "900 58px system-ui", ink, 250);
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+    ctx.beginPath(); ctx.moveTo(314, 272); ctx.lineTo(314, 354); ctx.stroke();
+
+    write("LONGEST STREAK", 336, 282, "750 13px system-ui", "#78e5d8", 160);
+    write(`${summary.streak} ${summary.streak === 1 ? "day" : "days"}`, 336, 338, "850 34px system-ui", ink, 160);
+
+    // 3-Column Peak / Stars Bento Row
+    const { month, weekday } = contributionPeaks(summary);
+    const miniTiles = [
+      { label: "STARS", value: summary.stars.toLocaleString("en-US"), color: "#ff8c6b" },
+      { label: "PEAK MONTH", value: month.names[0] || "—", color: "#78e5d8" },
+      { label: "PEAK DAY", value: weekday.names[0] || "—", color: "#a1a2f7" },
+    ];
+    miniTiles.forEach((item, idx) => {
+      const tx = 32 + idx * 163;
+      tile(tx, 394, 150, 96, "#17191f", 18);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(tx, 394, 150, 96, 18); ctx.stroke();
+      write(item.label, tx + 16, 424, "750 12px system-ui", item.color, 118);
+      write(item.value, tx + 16, 466, "850 24px system-ui", ink, 118);
+    });
+
+    // Top Languages Card with Stacked Ribbon + Bars
+    const langs = languageBreakdown(summary).slice(0, 6);
+    const langColors = ["#d9f875", "#78e5d8", "#f5ce6b", "#ff8c6b", "#a1a2f7", "#a1a1aa"];
+    tile(32, 508, 476, 344, "#17191f", 22);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(32, 508, 476, 344, 22); ctx.stroke();
+
+    write("TOP LANGUAGES", 54, 544, "750 13px system-ui", accent, 200);
+
+    // Stacked proportional ribbon
+    const totalPct = langs.reduce((sum, l) => sum + l.percent, 0) || 100;
+    let rx = 54;
+    const ribbonW = 432;
+    langs.forEach((l, idx) => {
+      const segW = Math.max(4, (l.percent / totalPct) * ribbonW - 3);
+      tile(rx, 562, segW, 12, langColors[idx % langColors.length], 6);
+      rx += (l.percent / totalPct) * ribbonW;
+    });
+
+    langs.forEach(({ name, percent }, index) => {
+      const y = 612 + index * 39;
+      const c = langColors[index % langColors.length];
+      ctx.fillStyle = c;
+      ctx.beginPath(); ctx.arc(61, y - 6, 5, 0, Math.PI * 2); ctx.fill();
+      write(name, 78, y, "750 18px system-ui", ink, 220);
+
+      // Subtle track + fill
+      tile(300, y - 10, 116, 6, "rgba(255,255,255,0.08)", 3);
+      tile(300, y - 10, Math.max(6, (percent / 100) * 116), 6, c, 3);
+
+      write(formatPercent(percent), 426, y, "700 15px monospace", c, 64);
     });
   } else if (cardDef.id === "self") {
     ctx.fillStyle = "#ff785c";
@@ -279,28 +331,28 @@ export default function ShareCard({ wrap, demo }) {
   useEffect(() => {
     let cancelled = false;
     const urls = [];
-    try {
+    async function preparePosters() {
       for (const cardDef of cardDefs) {
+        if (cancelled) return;
         const suffix = cardDef.id === "self" ? "" : `-${cardDef.id}`;
         const filename = `${wrap.username}-github-wrap-${wrap.year}${suffix}.png`;
-        renderPoster(cardDef, { username: wrap.username, year: wrap.year, title, archetype, facts, languages, topRepos, monthly, note, demo, summary }, (blob) => {
-          if (cancelled) return;
-          if (!blob) {
-            setMessage("The card image couldn’t be created. Reopen this scene to try again.");
-            return;
-          }
-          const url = URL.createObjectURL(blob);
-          urls.push(url);
-          const file = new File([blob], filename, { type: "image/png" });
-          setRendered((prev) => ({
-            ...prev,
-            [cardDef.id]: { url, file, filename, canShare: Boolean(navigator.share && navigator.canShare?.({ files: [file] })) },
-          }));
+        const blob = await new Promise((resolve) => {
+          renderPoster(cardDef, { username: wrap.username, year: wrap.year, title, archetype, facts, languages, topRepos, monthly, note, demo, summary }, resolve);
         });
+        if (cancelled) return;
+        if (!blob) throw new Error("PNG encoding failed");
+        const url = URL.createObjectURL(blob);
+        urls.push(url);
+        const file = new File([blob], filename, { type: "image/png" });
+        setRendered((prev) => ({
+          ...prev,
+          [cardDef.id]: { url, file, filename, canShare: Boolean(navigator.share && navigator.canShare?.({ files: [file] })) },
+        }));
       }
-    } catch {
-      setMessage("The card image couldn’t be created. Reopen this scene to try again.");
     }
+    preparePosters().catch(() => {
+      if (!cancelled) setMessage("The card image couldn’t be created. Reopen this scene to try again.");
+    });
     return () => {
       cancelled = true;
       for (const url of urls) URL.revokeObjectURL(url);
@@ -335,62 +387,28 @@ export default function ShareCard({ wrap, demo }) {
   return (
     <figure className={styles.shareCard} aria-label="Your share card">
       <h4 className={styles.shareTitle} style={{ color: activeDef.accent }}>{activeDef.heading}</h4>
-      <div className={styles.shareCarousel}>
-        {cardDefs.map((cardDef, idx) => {
-          const item = rendered[cardDef.id];
-          const offset = idx - activeIndex;
-          const isCurrent = offset === 0;
-          return (
-            <div
-              key={cardDef.id}
-              className={styles.shareSlide}
-              data-active={isCurrent}
-              style={{
-                "--offset": offset,
-                zIndex: isCurrent ? 2 : 1,
-                opacity: Math.abs(offset) > 1 ? 0 : isCurrent ? 1 : 0.42,
-                transform: `translateX(calc(var(--offset) * 108%)) scale(${isCurrent ? 1 : 0.86})`,
-              }}
-              onClick={() => { if (!isCurrent) setActiveIndex(idx); }}
-            >
-              {item ? (
-                <div className={styles.sharePosterWrap}>
-                  <TiltedCard
-                    imageSrc={item.url}
-                    altText={isCurrent ? description : cardDef.heading}
-                    containerWidth="100%"
-                    containerHeight="100%"
-                    imageWidth="100%"
-                    imageHeight="100%"
-                    scaleOnHover={isCurrent ? 1.03 : 1}
-                    rotateAmplitude={isCurrent ? 10 : 0}
-                    showTooltip={false}
-                    radius={22}
-                    glare={isCurrent ? 0.48 : 0}
-                    glareColor={cardDef.accent}
-                    shadow={0.55}
-                    intro={false}
-                  />
-                </div>
-              ) : (
-                <div className={styles.sharePoster} role={isCurrent ? "img" : undefined} aria-label={isCurrent ? description : undefined} />
-              )}
-            </div>
-          );
-        })}
+      <div className={styles.sharePreview}>
+        <div className={styles.sharePoster}>
+          {activeImage ? (
+            <GlareHover width="100%" height="100%" borderRadius="var(--radius-card)"
+              glareColor={activeDef.accent} glareOpacity={0.17}>
+              <img src={activeImage.url} alt={description} width="1080" height="1920" />
+            </GlareHover>
+          ) : (
+            <p role="status">{message || "Preparing your preview…"}</p>
+          )}
+        </div>
       </div>
-      {!summary && <div className={styles.shareDots} role="tablist" aria-label="Choose a share card">
+      {!summary && <div className={styles.shareChoices} role="group" aria-label="Choose a share card">
         {cardDefs.map((cardDef, idx) => (
           <button
             key={cardDef.id}
             type="button"
-            role="tab"
-            aria-selected={idx === activeIndex}
-            aria-label={cardDef.heading}
-            className={styles.shareDot}
-            data-active={idx === activeIndex}
+            aria-pressed={idx === activeIndex}
             onClick={() => setActiveIndex(idx)}
-          />
+          >
+            {cardDef.heading}
+          </button>
         ))}
       </div>}
       <figcaption className={styles.shareActions}>
@@ -399,7 +417,7 @@ export default function ShareCard({ wrap, demo }) {
           <button type="button" onClick={share}>Copy card image</button>}
         {activeImage && <a href={activeImage.url} download={activeImage.filename}>Download PNG</a>}
         {summary?.previousCalendar !== undefined && <YearComparison wrap={wrap} />}
-        {message && <p role="status">{message}</p>}
+        {activeImage && message && <p role="status">{message}</p>}
       </figcaption>
     </figure>
   );

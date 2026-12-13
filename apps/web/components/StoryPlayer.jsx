@@ -1,13 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from "motion/react";
+import { ArrowDown, List } from "lucide-react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion, useSpring, useTransform } from "motion/react";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 import { storySlides } from "../lib/story-slides.js";
 import { cardPalettes, styleStory } from "../lib/card-designs.js";
 import { recapCards } from "./RecapCards.jsx";
 import OctoberChapter, { LAST_OCTOBER_BEAT, OCTOBER_CONTROLS, ProgramLinks } from "./OctoberChapter.jsx";
 import BlurText from "./reactbits/BlurText.jsx";
+import ClickSpark from "./reactbits/ClickSpark.jsx";
+import FoldText from "./reactbits/FoldText.jsx";
+import GradientText from "./reactbits/GradientText.jsx";
+import ShinyText from "./reactbits/ShinyText.jsx";
+import SplitText from "./reactbits/SplitText.jsx";
 import Confetti from "./Confetti.jsx";
 import ShareCard from "./ShareCard.jsx";
 import WrappedSlideBackdrop from "./WrappedSlideBackdrop.jsx";
@@ -16,77 +23,32 @@ import styles from "./StoryPlayer.module.css";
 
 const SPRING = { stiffness: 260, damping: 30, mass: .65 };
 const ARRIVAL = [.16, 1, .3, 1];
-const SLIDE_S = .62;
-const WHEEL_THRESHOLD = 36;
+const SLIDE_S = .42;
+const WHEEL_THRESHOLD = 72;
+const TOUCH_THRESHOLD = 45;
 const WHEEL_GESTURE_GAP_MS = 160;
 const WHEEL_COOLDOWN_MS = 680;
 const IDLE_HINT_MS = 3500;
 const REEL_VARIANTS = {
-  enter: (dir) => ({ y: dir < 0 ? "-100%" : "100%" }),
-  center: { y: "0%" },
-  exit: (dir) => ({ y: dir < 0 ? "100%" : "-100%" }),
-};
-const DESIGN_MOTION = {
-  orbit: {
-    initial: (d) => ({ y: d * 32, rotate: d * -3, scale: .96, opacity: 0 }),
-    animate: { y: 0, rotate: 0, scale: 1, opacity: 1 },
-    transition: { duration: .68, ease: ARRIVAL, delay: .08 },
-  },
-  aurora: {
-    initial: (d) => ({ y: d * 44, scale: .94, opacity: 0 }),
-    animate: { y: 0, scale: 1, opacity: 1 },
-    transition: { duration: .75, ease: ARRIVAL, delay: .06 },
-  },
-  blueprint: {
-    initial: (d) => ({ y: d * 34, x: -18, opacity: 0 }),
-    animate: { y: 0, x: 0, opacity: 1 },
-    transition: { duration: .6, ease: ARRIVAL, delay: .08 },
-  },
-  heatmap: {
-    initial: (d) => ({ y: d * 28, scale: .97, opacity: 0 }),
-    animate: { y: 0, scale: 1, opacity: 1 },
-    transition: { duration: .58, ease: ARRIVAL, delay: .07 },
-  },
-  signal: {
-    initial: (d) => ({ y: d * 30, x: 20, opacity: 0 }),
-    animate: { y: 0, x: 0, opacity: 1 },
-    transition: { duration: .62, ease: ARRIVAL, delay: .08 },
-  },
-  terminal: {
-    initial: (d) => ({ y: d * 22, opacity: 0 }),
-    animate: { y: 0, opacity: 1 },
-    transition: { duration: .52, ease: ARRIVAL, delay: .08 },
-  },
-  summit: {
-    initial: (d) => ({ y: d * 52, scale: .95, opacity: 0 }),
-    animate: { y: 0, scale: 1, opacity: 1 },
-    transition: { duration: .72, ease: ARRIVAL, delay: .07 },
-  },
-  "field-notes": {
-    initial: (d) => ({ y: d * 34, rotate: d * 2.2, opacity: 0 }),
-    animate: { y: 0, rotate: 0, opacity: 1 },
-    transition: { duration: .64, ease: ARRIVAL, delay: .08 },
-  },
-  ticket: {
-    initial: (d) => ({ y: d * 38, rotate: d * -2, x: 12, opacity: 0 }),
-    animate: { y: 0, rotate: 0, x: 0, opacity: 1 },
-    transition: { duration: .64, ease: ARRIVAL, delay: .08 },
-  },
-  medal: {
-    initial: (d) => ({ y: d * 24, scale: .9, opacity: 0 }),
-    animate: { y: 0, scale: 1, opacity: 1 },
-    transition: { duration: .68, ease: ARRIVAL, delay: .09 },
-  },
-  default: {
-    initial: (d) => ({ y: d * 36, scale: .97, opacity: 0 }),
-    animate: { y: 0, scale: 1, opacity: 1 },
-    transition: { duration: .62, ease: ARRIVAL, delay: .07 },
-  },
+  enter: (direction) => ({ y: direction * 42, scale: 1.035, opacity: 0 }),
+  center: { y: 0, scale: 1, opacity: 1 },
+  exit: (direction) => ({ y: direction * -38, scale: 0.975, opacity: 0 }),
 };
 
-// Where confetti goes off. Keyed by chapter, plus the final slide.
+function canScrollScene(stage, id, step) {
+  const scene = stage.querySelector(`[data-scene-id="${id}"]`);
+  if (!scene || scene.scrollHeight <= scene.clientHeight + 2) return false;
+  return step < 0 ? scene.scrollTop > 2 : scene.scrollTop + scene.clientHeight < scene.scrollHeight - 2;
+}
+
+function ReelScene({ children, ...props }) {
+  const present = useIsPresent();
+  return <motion.div {...props} inert={!present} aria-hidden={!present || undefined}>{children}</motion.div>;
+}
+
 const artOf = (scene) => scene.chapter === "base" && scene.visual === "desk" ? "desk"
   : scene.chapter === "opening" && scene.visual === "calendar" && !scene.octoberRun ? "calendar" : null;
+// Chapter moments that earn a celebration.
 const CONFETTI = { achievements: "burst", cadence: "burst" };
 
 function ReceiptLink({ receipt }) {
@@ -99,22 +61,45 @@ function ReceiptLink({ receipt }) {
   );
 }
 
+function SlideHeadline({ id, chapter, text, ink, pop, flare, reduced }) {
+  if (reduced) return text;
+  if (chapter === "activity" || chapter === "cadence" || chapter === "season") {
+    return <SplitText key={id} text={text} splitType="words" effect="rise" trigger="mount" delay={30} duration={0.55} textAlign="inherit" tag="span" />;
+  }
+  if (chapter === "projects" || chapter === "launches") {
+    return <GradientText key={id} colors={[ink, pop, flare]} animationSpeed={6}>{text}</GradientText>;
+  }
+  if (chapter === "languages" || chapter === "crossing") {
+    return <ShinyText key={id} text={text} color={ink} shineColor={pop} speed={1.4} trigger="view" />;
+  }
+  if (chapter === "milestone" || chapter === "care" || chapter === "achievements") {
+    return <FoldText key={id} text={text} splitBy="word" trigger="mount" duration={0.48} stagger={0.04} />;
+  }
+  return <BlurText key={id} text={text} animateBy="words" direction="bottom" effect="blur" trigger="load" delay={25} stepDuration={0.2} />;
+}
+
 export default function StoryPlayer({ wrap, header, demo }) {
   const [{ index, beat, direction, nav }, setPosition] = useState({ index: 0, beat: 0, direction: 1, nav: 0 });
   const touch = useRef(null);
   const stage = useRef(null);
+  const chapterMenu = useRef(null);
   const wheelDelta = useRef(0);
+  const gestureTimer = useRef(null);
   const wheelLockUntil = useRef(0);
   const lastWheelTime = useRef(0);
   const lastWheelAbsDelta = useRef(0);
   const gestureConsumed = useRef(false);
   const [idle, setIdle] = useState(false);
+  const [chaptersOpen, setChaptersOpen] = useState(false);
   const reduced = useReducedMotion();
+  const travel = useSpring(0, SPRING);
   const tiltX = useSpring(0, SPRING);
   const tiltY = useSpring(0, SPRING);
   const trailX = useTransform(tiltX, (value) => value * -.55);
-  const trailY = useTransform(tiltY, (value) => value * -.55);
-  const textX = useTransform(tiltX, (value) => value * .22);
+  const trailY = useTransform(() => tiltY.get() * -.55 - travel.get() * 96);
+  const frameOpacity = useTransform(travel, (value) => Math.min(.9, Math.abs(value) * 1.25));
+  const forwardOpacity = useTransform(travel, (value) => value > 0 ? 1 : 0);
+  const reverseOpacity = useTransform(travel, (value) => value < 0 ? 1 : 0);
   const slides = useMemo(() => styleStory(storySlides(wrap), wrap.username, wrap.year), [wrap]);
   const last = slides.length - 1;
   const scene = slides[index];
@@ -127,6 +112,17 @@ export default function StoryPlayer({ wrap, header, demo }) {
   const [ground, ink, pop, flare, glow] = palette;
   const byId = new Map(wrap.receipts.map((receipt) => [receipt.id, receipt]));
   const evidence = scene.receiptIds.map((id) => byId.get(id)).filter(Boolean);
+  const progress = useTransform(travel, (value) => Math.min(1, Math.abs(value)));
+  const canTurn = (step) => step > 0
+    ? index < last || beat < (LAST_OCTOBER_BEAT[scene.octoberRun?.kind] ?? 0)
+    : index > 0 || beat > 0;
+  const settleTravel = useCallback(() => {
+    clearTimeout(gestureTimer.current);
+    travel.set(0);
+  }, [travel]);
+
+  useEffect(() => () => clearTimeout(gestureTimer.current), []);
+
   const move = useCallback((step) => {
     setPosition((position) => {
       const { index: current, beat: currentBeat } = position;
@@ -141,7 +137,7 @@ export default function StoryPlayer({ wrap, header, demo }) {
 
   useEffect(() => {
     const onKey = (event) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName)) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName) || event.target?.closest?.("details[open]")) return;
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "PageUp" && event.key !== "PageDown") return;
       event.preventDefault();
       move(event.key === "ArrowLeft" || event.key === "ArrowUp" || event.key === "PageUp" ? -1 : 1);
@@ -149,6 +145,13 @@ export default function StoryPlayer({ wrap, header, demo }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [move]);
+
+  useEffect(() => {
+    if (!reduced && (nav > 0 || beat > 0 || direction < 0)) {
+      travel.jump(direction);
+      travel.set(0);
+    }
+  }, [nav, beat, direction, reduced, travel]);
 
   useEffect(() => {
     stage.current?.querySelector(`[data-scene-id="${scene.id}"]`)?.scrollTo(0, 0);
@@ -162,14 +165,33 @@ export default function StoryPlayer({ wrap, header, demo }) {
     return () => clearTimeout(timer);
   }, [index, beat, last]);
 
-  const designKey = scene.octoberRun || scene.stat || art ? "default" : (cardDesign ?? "default");
-  const surfaceMotion = DESIGN_MOTION[designKey] ?? DESIGN_MOTION.default;
+  useGSAP(() => {
+    const incoming = stage.current?.querySelector(`[data-scene-id="${scene.id}"] [data-scene-content]`);
+    if (!incoming || nav > 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    gsap.from(incoming, { y: 8, opacity: 0, duration: 0.34, ease: "power3.out" });
+  }, { dependencies: [scene.id, nav], revertOnUpdate: true });
+
+  function jumpToScene(index) {
+    settleTravel();
+    setPosition((position) => ({
+      index, beat: 0, direction: index < position.index ? -1 : 1,
+      nav: index === position.index ? position.nav : position.nav + 1,
+    }));
+  }
+
+  function closeChapterMenu() {
+    chapterMenu.current.open = false;
+    chapterMenu.current.querySelector("summary").focus();
+  }
 
   const neutral = () => { tiltX.set(0); tiltY.set(0); };
+  const setTravel = (step, fraction) => {
+    if (!reduced && canTurn(step)) travel.set(step * Math.min(0.85, fraction));
+  };
   const content = <div className={styles.content}>
     {scene.date && <p className={styles.momentDate}>{scene.date}</p>}
     <h3 className={styles.headline}>
-      <BlurText key={scene.id} text={scene.text} animateBy="words" direction="bottom" effect="blur" trigger="load" delay={25} stepDuration={0.2} />
+      <SlideHeadline id={scene.id} chapter={scene.chapter} text={scene.text} ink={ink} pop={pop} flare={flare} reduced={Boolean(reduced)} />
     </h3>
     {scene.caption && <p className={styles.caption}>{scene.caption}</p>}
     <ProgramLinks programs={scene.programs} />
@@ -187,30 +209,60 @@ export default function StoryPlayer({ wrap, header, demo }) {
         : <Card scene={scene} activity={wrap.activity} colors={palette} reduced={reduced}>{content}</Card>;
 
   return (
+    <ClickSpark sparkColor={pop} sparkSize={14} sparkRadius={28} sparkCount={8} duration={460} disabled={Boolean(reduced)}>
     <section className={styles.player} style={{ "--ground": ground, "--ink": ink, "--pop": pop, "--flare": flare, "--glow": glow }} aria-label="Your year in scenes">
       <div className={styles.header}>{header}</div>
       <nav className={styles.progress} aria-label="Jump to a scene">
+        <span className={styles.progressCount} aria-hidden="true">
+          <ShinyText key={index} text={`${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`}
+            color={ink} shineColor={pop} trigger="view" speed={0.8} disabled={Boolean(reduced)} />
+        </span>
+        {!reduced && <motion.span aria-hidden="true" className={styles.turnProgress}
+          style={{ scaleX: progress, opacity: frameOpacity }} />}
         <span className="sr-only" role="progressbar" aria-label="Story progress" aria-valuemin={1} aria-valuemax={slides.length}
           aria-valuenow={index + 1} aria-valuetext={`Scene ${index + 1} of ${slides.length}`} />
         {slides.map((slide, n) => (
           <button key={slide.id} type="button" aria-label={`Go to scene ${n + 1}`}
             aria-current={n === index ? "step" : undefined} disabled={last === 0}
             data-state={n === index ? "current" : n < index ? "done" : "todo"}
-            onClick={() => setPosition((position) => ({ index: n, beat: 0, direction: n < position.index ? -1 : 1, nav: n === position.index ? position.nav : position.nav + 1 }))} />
+            onClick={() => jumpToScene(n)} />
         ))}
       </nav>
 
+      <details ref={chapterMenu} className={styles.chapterMenu}
+        onToggle={(event) => setChaptersOpen(event.currentTarget.open)} onKeyDown={(event) => {
+        if (event.key !== "Escape" || !event.currentTarget.open) return;
+        event.preventDefault();
+        closeChapterMenu();
+      }}>
+        <summary><List size={17} aria-hidden="true" /> Chapters</summary>
+        {chaptersOpen && <ol aria-label="Story chapters">
+          {slides.map((slide, n) => (
+            <li key={slide.id}>
+              <button type="button" aria-current={n === index ? "step" : undefined} onClick={() => {
+                jumpToScene(n);
+                closeChapterMenu();
+              }}>
+                <span aria-hidden="true">{String(n + 1).padStart(2, "0")}</span>
+                <span>{n === last ? "Share card" : slide.text ?? "Opening"}</span>
+              </button>
+            </li>
+          ))}
+        </ol>}
+      </details>
+
       <div ref={stage} className={styles.stage} aria-live="polite"
         onWheel={(event) => {
-          if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-          const active = event.currentTarget.querySelector(`[data-scene-id="${scene.id}"]`);
-          if (active && active.scrollHeight > active.clientHeight + 2) {
-            const atTop = active.scrollTop <= 2;
-            const atBottom = active.scrollTop + active.clientHeight >= active.scrollHeight - 2;
-            if ((event.deltaY < 0 && !atTop) || (event.deltaY > 0 && !atBottom)) return;
+          if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+          const step = Math.sign(event.deltaY);
+          if (!canTurn(step) || canScrollScene(event.currentTarget, scene.id, step)) {
+            wheelDelta.current = 0;
+            settleTravel();
+            return;
           }
+          const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? event.currentTarget.clientHeight : 1);
           const now = Date.now();
-          const absDelta = Math.abs(event.deltaY);
+          const absDelta = Math.abs(delta);
           if (now - lastWheelTime.current > WHEEL_GESTURE_GAP_MS) {
             gestureConsumed.current = false;
             wheelDelta.current = 0;
@@ -224,9 +276,14 @@ export default function StoryPlayer({ wrap, header, demo }) {
             wheelDelta.current = 0;
           }
           lastWheelAbsDelta.current = absDelta;
-          wheelDelta.current += event.deltaY;
-          if (Math.abs(wheelDelta.current) < WHEEL_THRESHOLD) return;
-          const step = wheelDelta.current > 0 ? 1 : -1;
+          wheelDelta.current = Math.sign(wheelDelta.current) === step ? wheelDelta.current + delta : delta;
+          if (Math.abs(wheelDelta.current) < WHEEL_THRESHOLD) {
+            setTravel(step, Math.abs(wheelDelta.current) / WHEEL_THRESHOLD);
+            clearTimeout(gestureTimer.current);
+            gestureTimer.current = setTimeout(settleTravel, WHEEL_GESTURE_GAP_MS);
+            return;
+          }
+          clearTimeout(gestureTimer.current);
           wheelDelta.current = 0;
           gestureConsumed.current = true;
           wheelLockUntil.current = now + WHEEL_COOLDOWN_MS;
@@ -240,34 +297,43 @@ export default function StoryPlayer({ wrap, header, demo }) {
         }}
         onPointerLeave={neutral}
         onTouchStart={(event) => {
+          settleTravel();
           touch.current = event.touches.length === 1 && !event.target.closest("a, button, input, select")
-            ? [event.touches[0].clientX, event.touches[0].clientY] : null;
+            ? { x: event.touches[0].clientX, y: event.touches[0].clientY, native: false } : null;
         }}
         onTouchMove={(event) => {
-          if (reduced || !touch.current || event.touches.length !== 1) return;
-          const dx = event.touches[0].clientX - touch.current[0];
-          const dy = event.touches[0].clientY - touch.current[1];
-          if (Math.abs(dy) > Math.abs(dx)) tiltY.set(Math.max(-95, Math.min(95, dy)));
+          const start = touch.current;
+          if (!start || start.native) return;
+          if (event.touches.length !== 1) {
+            touch.current = null;
+            settleTravel();
+            return;
+          }
+          const dx = event.touches[0].clientX - start.x;
+          const dy = start.y - event.touches[0].clientY;
+          if (Math.abs(dy) <= Math.abs(dx)) return;
+          const step = Math.sign(dy);
+          if (canScrollScene(event.currentTarget, scene.id, step)) {
+            start.native = true;
+            settleTravel();
+            return;
+          }
+          setTravel(step, Math.abs(dy) / 150);
         }}
-        onTouchCancel={() => { touch.current = null; neutral(); }}
+        onTouchCancel={() => { touch.current = null; settleTravel(); }}
         onTouchEnd={(event) => {
           const start = touch.current;
           touch.current = null;
-          neutral();
-          if (!start || event.touches.length) return;
-          const dx = event.changedTouches[0].clientX - start[0];
-          const dy = event.changedTouches[0].clientY - start[1];
-          if (Math.abs(dy) < 45 || Math.abs(dy) <= Math.abs(dx)) return;
-          const active = event.currentTarget.querySelector(`[data-scene-id="${scene.id}"]`);
-          if (active && active.scrollHeight > active.clientHeight + 2) {
-            const atTop = active.scrollTop <= 2;
-            const atBottom = active.scrollTop + active.clientHeight >= active.scrollHeight - 2;
-            if ((dy > 0 && !atTop) || (dy < 0 && !atBottom)) return;
-          }
-          move(dy < 0 ? 1 : -1);
+          settleTravel();
+          if (!start || start.native || event.touches.length) return;
+          const dx = event.changedTouches[0].clientX - start.x;
+          const dy = start.y - event.changedTouches[0].clientY;
+          if (Math.abs(dy) < TOUCH_THRESHOLD || Math.abs(dy) <= Math.abs(dx)) return;
+          const step = Math.sign(dy);
+          if (!canScrollScene(event.currentTarget, scene.id, step)) move(step);
         }}>
         <AnimatePresence initial={false} custom={direction} mode="sync">
-          <motion.div
+          <ReelScene
             key={scene.id}
             custom={direction}
             variants={reduced ? undefined : REEL_VARIANTS}
@@ -282,22 +348,25 @@ export default function StoryPlayer({ wrap, header, demo }) {
             data-card-design={scene.octoberRun || scene.stat || art ? undefined : cardDesign}>
             <div className={styles.backdrop} aria-hidden="true">
               <motion.div className={styles.depth} style={reduced ? undefined : { x: trailX, y: trailY }}>
-                <WrappedSlideBackdrop chapter={scene.chapter} pop={pop} flare={flare} reduced={Boolean(reduced)} art={art} hidePortal={scene.id === "stats-collaboration"} />
-                {art && <motion.div className={styles.sceneArt}
-                  initial={reduced ? false : { scale: 1.08, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-                  transition={{ duration: reduced ? 0 : .7, ease: ARRIVAL, delay: nav > 0 ? .08 : 0 }} />}
+                <WrappedSlideBackdrop chapter={scene.chapter} slideId={scene.id} ground={ground} pop={pop} flare={flare}
+                  reduced={Boolean(reduced)} feature={Boolean(art)} />
               </motion.div>
             </div>
-            <motion.div className={styles.sceneSurface} style={reduced ? undefined : { x: textX }}>
-              <motion.div
-                initial={reduced || nav === 0 ? false : surfaceMotion.initial(direction)}
-                animate={reduced ? undefined : surfaceMotion.animate}
-                transition={reduced ? { duration: 0 } : surfaceMotion.transition}>
-                {sceneBody}
-              </motion.div>
-            </motion.div>
-          </motion.div>
+            <div className={styles.sceneSurface} data-scene-content>{sceneBody}</div>
+          </ReelScene>
         </AnimatePresence>
+        {!reduced && (
+          <motion.div className={styles.turnOverlay} data-reel-archive aria-hidden="true" style={{ "--turn": travel, opacity: frameOpacity }}>
+            {[[1, forwardOpacity], [-1, reverseOpacity]].map(([step, opacity]) => (
+              <motion.div key={step} className={styles.turnFrames} style={{ opacity }}>
+                {[index + step, index, index - step].map((pos, idx) => {
+                  const clamped = Math.max(0, Math.min(last, pos));
+                  return <span key={`${step}-${idx}-${clamped}`}>{String(clamped + 1).padStart(2, "0")}</span>;
+                })}
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
       </div>
 
       {confetti && !reduced && (
@@ -315,7 +384,7 @@ export default function StoryPlayer({ wrap, header, demo }) {
             onClick={() => move(1)}>
             <motion.span aria-hidden="true"
               animate={reduced ? undefined : { y: [0, 4, 0] }}
-              transition={reduced ? undefined : { duration: 2.2, repeat: Infinity, ease: "easeInOut" }}>
+              transition={reduced ? undefined : { duration: 1.35, repeat: 1, ease: "easeInOut" }}>
               <ArrowDown />
             </motion.span>
           </button>
@@ -327,12 +396,13 @@ export default function StoryPlayer({ wrap, header, demo }) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={reduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
                 transition={{ duration: reduced ? 0 : .35, ease: ARRIVAL }}>
-                Scroll to bottom
+                Scroll or swipe to continue
               </motion.span>
             )}
           </AnimatePresence>
         </div>
       )}
     </section>
+    </ClickSpark>
   );
 }

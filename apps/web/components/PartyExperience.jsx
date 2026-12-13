@@ -2,15 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Award, Bookmark, Calendar, Check, Code2, Compass, Copy, Crown, Download, Flame,
+  ArrowRight, Award, Bookmark, Calendar, Check, Code2, Compass, Copy, Crown, Download, Flame,
   Gem, GitFork, MoonStar, Radio, Rocket, Shield, Sparkles, Star, Trophy, Users, X, Zap,
 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 import {
   createParty, getParty, joinParty, loadPartySession, restartParty,
   savePartySession, startParty, subscribeParty, voteParty,
 } from "../lib/party-api.js";
 import { renderAwardPoster } from "../lib/party-card.js";
+import PendingScreen from "./PendingScreen.jsx";
+import Aurora from "./reactbits/Aurora.jsx";
+import GlareHover from "./reactbits/GlareHover.jsx";
+import BorderGlow from "./reactbits/BorderGlow.jsx";
+import CountUp from "./reactbits/CountUp.jsx";
+import ShinyText from "./reactbits/ShinyText.jsx";
 import BlurText from "./reactbits/BlurText.jsx";
 import Confetti from "./Confetti.jsx";
 import styles from "./PartyExperience.module.css";
@@ -381,7 +389,9 @@ function PartyAwardSlide({ slide, reduced }) {
         <div className={styles.totalsGrid}>
           {slide.highlights.map((item) => (
             <div key={item.label} className={styles.statTile}>
-              <strong className={styles.statValue}>{item.value}</strong>
+              <strong className={styles.statValue}>{typeof item.value === "number" && !reduced
+                ? <CountUp to={item.value} duration={0.65} separator="," />
+                : item.value}</strong>
               <span className={styles.statLabel}>{item.label}</span>
             </div>
           ))}
@@ -452,48 +462,6 @@ function PartyFinaleSlide({ slide, slides, session, partyName, year, isHost, bus
         <a className={styles.secondaryBtn} href="/party">Start Another Party</a>
       </div>
     </div>
-  );
-}
-
-const LOADING_MILESTONES = [5, 18, 36, 58, 79, 93];
-
-function PartyLoading({ label, onCancel }) {
-  const heading = useRef(null);
-  const reduced = useReducedMotion();
-  const [percent, setPercent] = useState(LOADING_MILESTONES[0]);
-
-  useEffect(() => { heading.current?.focus(); }, []);
-
-  useEffect(() => {
-    if (reduced) {
-      setPercent(58);
-      return undefined;
-    }
-    const start = performance.now();
-    let rafId = 0;
-    const tick = (now) => {
-      // rAF's timestamp can be slightly earlier than `start`; clamp so idx is never -1 (that made NaN%).
-      const idx = Math.min(LOADING_MILESTONES.length - 1, Math.max(0, Math.floor((now - start) / 480)));
-      setPercent((curr) => Math.max(curr, LOADING_MILESTONES[idx]));
-      if (idx < LOADING_MILESTONES.length - 1) rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [reduced]);
-
-  return (
-    <section className="loading-screen" aria-labelledby="party-loading-heading">
-      <div className="launch-grain" aria-hidden="true" />
-      <div className="scanner-sweep" aria-hidden="true" />
-      <h1 ref={heading} id="party-loading-heading" tabIndex={-1} className="loading-sr-heading">
-        {label}
-      </h1>
-      <div className="loading-stage" role="status" aria-live="polite" aria-label={`${label}, ${percent}%`}>
-        <p className="loading-percent">{percent}%</p>
-      </div>
-      <p className={styles.lead}>{label}</p>
-      <button type="button" className="loading-cancel" onClick={onCancel}>Cancel</button>
-    </section>
   );
 }
 
@@ -664,11 +632,18 @@ export default function PartyExperience({ initialCode = "" }) {
   }
 
   // Hooks before any early return, so the hook order never changes between renders.
+  const surface = useRef(null);
   const activeIndex = party?.slideIndex ?? 0;
+  const activeSlideId = party?.status === "playing" ? party.slides[activeIndex]?.id : undefined;
+  const lobbyCode = party?.code;
+  useGSAP(() => {
+    if (!surface.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    gsap.from(surface.current, { y: 12, opacity: 0, duration: 0.32, ease: "power3.out" });
+  }, { dependencies: [activeSlideId, lobbyCode, Boolean(loadingLabel)], revertOnUpdate: true });
   const { remainingSec, progressPct } = useReelClock(party?.phaseEndsAt, party?.phaseDurationMs, Boolean(party?.paused));
 
   if (loadingLabel) {
-    return <PartyLoading label={loadingLabel} onCancel={cancelPending} />;
+    return <PendingScreen title={loadingLabel} detail="Contacting the party server." onCancel={cancelPending} />;
   }
 
   if (party?.status === "playing") {
@@ -698,45 +673,36 @@ export default function PartyExperience({ initialCode = "" }) {
 
         <main className={styles.stageMain} aria-live="polite">
           {showConfetti && <Confetti key={`${slide.id}-${slide.revealed ?? "1"}`} colors={[palette.pop, "#ffffff", "#a1a2f7", "#ff785c"]} variant="burst" delay={0.1} />}
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={slide.id}
-              initial={reduced ? false : { opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduced ? undefined : { opacity: 0, y: -14 }}
-              transition={{ duration: reduced ? 0 : 0.35 }}
-              style={{ width: "100%", display: "grid", justifyItems: "center" }}
-            >
-              {slide.type === "party-intro" && <PartyIntroSlide slide={slide} members={party.members} reduced={reduced} />}
-              {slide.type === "party-rank" && <PartyRankSlide slide={slide} reduced={reduced} />}
-              {slide.type === "party-poll" && (
-                <PartyPollSlide
-                  slide={optimisticVote?.slideId === slide.id && session?.memberId
-                    ? { ...slide, votes: { ...slide.votes, [session.memberId]: optimisticVote.targetUsername } }
-                    : slide}
-                  members={party.members}
-                  session={session}
-                  busy={busy}
-                  remainingSec={remainingSec}
-                  onVote={handleVote}
-                  reduced={reduced}
-                />
-              )}
-              {slide.type === "party-award" && <PartyAwardSlide slide={slide} reduced={reduced} />}
-              {slide.type === "party-finale" && (
-                <PartyFinaleSlide
-                  slide={slide}
-                  slides={party.slides}
-                  session={session}
-                  partyName={party.name}
-                  year={party.year}
-                  isHost={isHost}
-                  busy={busy}
-                  onRestart={() => runHostAction(() => restartParty({ baseUrl: BASE_URL, code: party.code, hostToken: session.hostToken }))}
-                />
-              )}
-            </motion.div>
-          </AnimatePresence>
+          <div key={slide.id} ref={surface} className={styles.activeSlide}>
+            {slide.type === "party-intro" && <PartyIntroSlide slide={slide} members={party.members} reduced={reduced} />}
+            {slide.type === "party-rank" && <PartyRankSlide slide={slide} reduced={reduced} />}
+            {slide.type === "party-poll" && (
+              <PartyPollSlide
+                slide={optimisticVote?.slideId === slide.id && session?.memberId
+                  ? { ...slide, votes: { ...slide.votes, [session.memberId]: optimisticVote.targetUsername } }
+                  : slide}
+                members={party.members}
+                session={session}
+                busy={busy}
+                remainingSec={remainingSec}
+                onVote={handleVote}
+                reduced={reduced}
+              />
+            )}
+            {slide.type === "party-award" && <PartyAwardSlide slide={slide} reduced={reduced} />}
+            {slide.type === "party-finale" && (
+              <PartyFinaleSlide
+                slide={slide}
+                slides={party.slides}
+                session={session}
+                partyName={party.name}
+                year={party.year}
+                isHost={isHost}
+                busy={busy}
+                onRestart={() => runHostAction(() => restartParty({ baseUrl: BASE_URL, code: party.code, hostToken: session.hostToken }))}
+              />
+            )}
+          </div>
         </main>
       </section>
     );
@@ -746,6 +712,7 @@ export default function PartyExperience({ initialCode = "" }) {
 
   return (
     <div className={styles.partyPage}>
+      <a className="wrap-skip" href="#party-main">Skip to party</a>
       <div className={styles.container}>
         <header className={styles.nav}>
           <a className={styles.wordmark} href="/">
@@ -756,15 +723,26 @@ export default function PartyExperience({ initialCode = "" }) {
         </header>
 
         {!party ? (
-          <main className={styles.hero}>
-            <h1 className={styles.title}>2026 Wrapped Party.</h1>
-            <p className={styles.lead}>
-              Create a room, share your invite link, vote on 10-second live polls, and unlock a trophy slide for everyone.
-            </p>
+          <main ref={surface} className={styles.hero} id="party-main" data-enter>
+            <div className={styles.partyIntro}>
+              <div>
+                <p className={styles.kicker}>GitHub year in review · With friends</p>
+                <h1 className={styles.title}>Wrapped <ShinyText text="Party" color="#d9f875" shineColor="#ffffff" speed={1.35} trigger="view" />.</h1>
+                <p className={styles.lead}>Compare your 2026 GitHub stats, vote in 10-second polls, and see who takes home a trophy.</p>
+              </div>
+              <div className={styles.partyArt} aria-hidden="true">
+                <GlareHover width="100%" borderRadius="var(--radius-card)" glareColor="var(--color-foil-ice)"
+                  glareOpacity={.25} glareAngle={-32} variant="sheen">
+                  <div className={styles.partyArtCanvas}>
+                    <Aurora colorStops={["#d9f875", "#a1a2f7", "#ff785c"]} amplitude={0.85} blend={0.55} speed={0.55} intro={false} paused={Boolean(reduced)} />
+                  </div>
+                </GlareHover>
+              </div>
+            </div>
             {error && <p className={styles.error} role="alert">{error}</p>}
             <div className={styles.entryGrid}>
               <section className={styles.panel} aria-labelledby="host-heading">
-                <h2 id="host-heading">Host a Party</h2>
+                <h2 id="host-heading"><Radio size={19} aria-hidden="true" /> Host a Party</h2>
                 <form className={styles.form} onSubmit={handleCreate}>
                   <div className={styles.field}>
                     <label htmlFor="host-username">Your GitHub username</label>
@@ -775,13 +753,13 @@ export default function PartyExperience({ initialCode = "" }) {
                     <input id="party-name" name="partyName" value={partyTitle} onChange={(e) => setPartyTitle(e.target.value)} placeholder="Friday Deploys" maxLength={48} />
                   </div>
                   <button type="submit" className={styles.primaryBtn} disabled={!hostName.trim() || busy}>
-                    Create Party
+                    Create Party <ArrowRight size={16} aria-hidden="true" />
                   </button>
                 </form>
               </section>
 
               <section className={styles.panel} aria-labelledby="join-heading">
-                <h2 id="join-heading">Join with Code</h2>
+                <h2 id="join-heading"><Users size={19} aria-hidden="true" /> Join with Code</h2>
                 <form className={styles.form} onSubmit={handleJoin}>
                   <div className={styles.field}>
                     <label htmlFor="join-code">Party code</label>
@@ -799,7 +777,7 @@ export default function PartyExperience({ initialCode = "" }) {
             </div>
           </main>
         ) : (
-          <main className={styles.hero}>
+          <main ref={surface} className={styles.hero} id="party-main">
             <div className={styles.lobbyHeader}>
               <div>
                 <h1 className={styles.title}>{party.name}</h1>
@@ -808,9 +786,12 @@ export default function PartyExperience({ initialCode = "" }) {
                   {party.members.length} of {party.maxMembers} joined · {party.year} Edition
                 </p>
               </div>
-              <div className={styles.codeBadge} aria-label={`Party code ${party.code}`}>
-                <span>{party.code}</span>
-              </div>
+              <BorderGlow className={styles.lobbyCode} backgroundColor="#1f1f1f" borderRadius={16}
+                glowColor="83 90 72" colors={["#d9f875", "#1ed760", "#a1a2f7"]} glowIntensity={0.5}>
+                <div className={styles.codeBadge} aria-label={`Party code ${party.code}`}>
+                  <span>{party.code}</span>
+                </div>
+              </BorderGlow>
             </div>
 
             <div className={styles.inviteRow}>

@@ -1,3 +1,5 @@
+/* Hallmark · v2.0.0 · shape: party entry · atmospheric · theme: existing Wrapped · signature: machined trophy artwork */
+/* Hallmark · pre-emit critique: weakest: hierarchy, keep the artwork beside the opening and leave the forms in the reading order. */
 .partyPage {
   position: relative;
   isolation: isolate;
@@ -535,4 +537,34 @@
   border-radius: 50%;
   background: var(--award-accent, #d9f875);
   color: #141416;
+}
+
+.partyPage {
+  background-color: var(--color-paper-deep);
+  color-scheme: dark;
+  padding-bottom: 0;
+}
+.nav { border-bottom: 1px solid var(--color-border-soft); }
+.hero { min-height: calc(100svh - 64px); align-content: start; padding-block: clamp(28px, 6vw, 74px); }
+.partyIntro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .7fr); align-items: center; gap: var(--space-lg); }
+.partyIntro .kicker { color: var(--color-ink-2); letter-spacing: .03em; }
+.partyIntro .title { margin-block: 10px 16px; font-size: clamp(2.25rem, 6vw, 5rem); }
+.partyArt {
+  min-width: 0;
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-card);
+  background: var(--color-ground-hero);
+}
+.partyArtCanvas { width: 100%; aspect-ratio: 1.8; overflow: hidden; }
+.partyArtCanvas > div { width: 100%; height: 100%; }
+.panel h2 { display: flex; align-items: center; gap: var(--space-xs); }
+.panel h2 svg { flex: none; color: var(--color-wrapped-lime); }
+.entryGrid .panel:first-child { border-color: color-mix(in srgb, var(--color-wrapped-lime) 35%, var(--color-border-soft)); }
+.lobbyCode { min-width: 0; }
+.lobbyCode .codeBadge { background: transparent; border-color: transparent; }
+.activeSlide { width: 100%; display: grid; justify-items: center; }
+
+@media (max-width: 44rem) {
+  .partyIntro { grid-template-columns: 1fr; }
+  .partyArtCanvas { aspect-ratio: 1.68; }
 }

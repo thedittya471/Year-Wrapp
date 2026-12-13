@@ -47,7 +47,6 @@ function recapSlides(wrap) {
   const earned = wrapArchetypes(archetypes);
   const activityDetails = activityScenes(wrap).filter(({ id }) =>
     ["stats-repos", "stats-year-activity", "stats-collaboration"].includes(id));
-  const commit = activity?.firstCommit;
   return [
     stat("intro", "opening", `Your GitHub Wrap ${year}`, { visual: "calendar" }),
     stat("profile", "achievements", `Let’s go, ${summary.name}!`, { avatarUrl: summary.avatarUrl, ...(earned.length && { archetypes: earned }) }),
@@ -63,18 +62,12 @@ function recapSlides(wrap) {
         ? { languageShares: languageBreakdown(summary), caption: `Share of code bytes in your public, non-forked repositories pushed to in ${year}.` }
         : { caption: `No code pushed to your public repositories in ${year} yet.` }),
     }),
-    stat("month", "season", "Busiest month", peakData(month)),
+    stat("month", "season", "Busiest month", { ...peakData(month), months: summary.months }),
     stat("weekday", "care", "Busiest day of the week", peakData(weekday)),
     stat("stars", "projects", "Stars across your repositories", {
       metric: { value: summary.stars, label: "Stars" }, caption: "Current stars on all public repositories you own.",
     }),
     ...activityDetails,
-    ...(commit ? [{
-      id: "first-commit-medal", chapter: "milestone", cardDesign: "medal", receiptIds: [],
-      text: "Your first observed commit.", date: MILESTONE_DATE.format(new Date(commit.date)),
-      caption: [commit.repo, commit.title].filter(Boolean).join(" · "),
-      action: { label: "View commit on GitHub", url: commit.url },
-    }] : []),
     stat("share-card", "ending", "Your share card"),
   ];
 }

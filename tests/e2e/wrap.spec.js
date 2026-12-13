@@ -246,6 +246,13 @@ test("keyboard-only: enter a handle and finish the story", async ({ page, isMobi
   await fulfill(page, fixture("builder"));
   await page.goto("/");
   await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to lookup" });
+  await expect(skip).toBeFocused();
+  await expect.poll(() => skip.evaluate((link) => {
+    const { x, y, width, height } = link.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2) === link;
+  })).toBe(true);
+  await page.keyboard.press("Enter");
   await expect(page.getByLabel("GitHub username")).toBeFocused();
   await page.keyboard.type("meera-builds");
   await page.keyboard.press("Enter");
@@ -270,7 +277,7 @@ test("reduced motion removes the scene animation", async ({ page }) => {
   await expect(page.locator(".expedition-terrain canvas")).toHaveCount(0);
 });
 
-test("username entry, animated loading, and the slideshow occupy separate viewport views", async ({ page, isMobile }) => {
+test("username entry, request status, and the slideshow occupy separate viewport views", async ({ page, isMobile }) => {
   let release;
   const pending = new Promise((resolve) => { release = resolve; });
   await page.route("**/api/wrap*", async (route) => {
@@ -282,7 +289,8 @@ test("username entry, animated loading, and the slideshow occupy separate viewpo
   await submit(page, "meera-builds");
   try {
     await expect(page.getByRole("heading", { name: "Mapping your year." })).toBeFocused();
-    await expect(page.locator(".scanner-sweep")).toHaveCSS("animation-name", "scan");
+    await expect(page.getByRole("status")).toHaveText("Fetching public GitHub activity for @meera-builds.");
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
     await expect(page.getByLabel("GitHub username")).toHaveCount(0);
   } finally {
     release();
@@ -478,6 +486,11 @@ test("vertical wheel scroll turns slides like reels", async ({ page, isMobile })
   const stage = page.locator('section[aria-label="Your year in scenes"] > div[aria-live]');
   const box = await stage.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 32);
+  const archive = page.locator("[data-reel-archive]");
+  await expect(archive).toHaveCSS("opacity", /^(?:0\.\d*[1-9]\d*|1)$/);
+  await expect(scene(page)).toHaveAttribute("aria-valuenow", "1");
+  await expect(archive).toHaveCSS("opacity", "0");
   await page.mouse.wheel(0, 120);
   await expect(scene(page)).toHaveAttribute("aria-valuenow", "2");
   await page.waitForTimeout(750);
@@ -491,6 +504,7 @@ test("slide backgrounds stay still as the story advances", async ({ page }) => {
   await page.goto("/");
   await submit(page, "meera-builds");
   const backdrop = page.locator('[data-chapter] > div[aria-hidden="true"]');
+  await expect(page.locator("[data-reel-archive]")).toHaveCount(0);
   await expect(backdrop).toHaveCSS("animation-name", "none");
   await go(page, 2);
   expect(await backdrop.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
@@ -570,4 +584,39 @@ test("recap follows the requested order with interactive projects and a language
   await toEnd(page);
   await expect(page.getByRole("img", { name: /Vibe Coder.*10 commits.*4 longest streak.*TypeScript.*August led with 5 active days/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Download PNG" })).toBeVisible();
+});
+
+test("sample cards and chapter artwork can be switched using the keyboard", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const sample = page.getByRole("button", { name: /^Sample card/ });
+  await expect(sample).toHaveAccessibleName(/The Repeat Builder/);
+  await page.getByRole("button", { name: "Credits", exact: true }).press("Enter");
+  await expect(sample).toHaveAccessibleName(/Made the Credits/);
+  await expect.poll(() => sample.locator('img[src="/wrap/pr.webp"]').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+
+  const artwork = page.getByRole("button", { name: "Switch artwork" });
+  await artwork.press("Enter");
+  await expect(artwork.locator('[src="/wrap/pr.webp"]')).toBeVisible();
+  await artwork.press("Space");
+  await expect(artwork.locator('[src="/wrap/calendar.webp"]')).toBeVisible();
+});
+
+test("the chapter index jumps to the share card and supports Escape", async ({ page }) => {
+  await fulfill(page, fixture("builder"));
+  await page.goto("/");
+  await submit(page, "meera-builds");
+
+  const chapters = page.getByText("Chapters", { exact: true });
+  await chapters.press("Enter");
+  const sceneList = page.getByRole("list", { name: "Story chapters" });
+  await expect(sceneList.locator('button[aria-current="step"]')).toHaveCount(1);
+  await sceneList.getByRole("button", { name: "Share card" }).press("Enter");
+  await expect(chapters).toBeFocused();
+  await expect(sceneList).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Download PNG" })).toBeVisible();
+  await chapters.press("Enter");
+  await expect(sceneList.getByRole("button", { name: "Share card" })).toHaveAttribute("aria-current", "step");
+  await chapters.press("Escape");
+  await expect(sceneList).toHaveCount(0);
 });
