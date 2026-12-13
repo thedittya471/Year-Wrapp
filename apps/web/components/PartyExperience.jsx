@@ -5,7 +5,7 @@ import {
   ArrowRight, Award, Bookmark, Calendar, Check, Code2, Compass, Copy, Crown, Download, Flame,
   Gem, GitFork, MoonStar, Radio, Rocket, Shield, Sparkles, Star, Trophy, Users, X, Zap,
 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
@@ -13,27 +13,44 @@ import {
   savePartySession, startParty, subscribeParty, voteParty,
 } from "../lib/party-api.js";
 import { renderAwardPoster } from "../lib/party-card.js";
+import { cardPalettes } from "../lib/card-designs.js";
 import PendingScreen from "./PendingScreen.jsx";
 import Aurora from "./reactbits/Aurora.jsx";
 import GlareHover from "./reactbits/GlareHover.jsx";
 import BorderGlow from "./reactbits/BorderGlow.jsx";
 import CountUp from "./reactbits/CountUp.jsx";
 import ShinyText from "./reactbits/ShinyText.jsx";
-import BlurText from "./reactbits/BlurText.jsx";
+import ClickSpark from "./reactbits/ClickSpark.jsx";
+import SlideHeadline from "./SlideHeadline.jsx";
+import WrappedSlideBackdrop from "./WrappedSlideBackdrop.jsx";
 import Confetti from "./Confetti.jsx";
 import styles from "./PartyExperience.module.css";
 
 const BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-const SLIDE_PALETTES = [
-  { ground: "#171b18", ink: "#ffffff", pop: "#d9f875" },
-  { ground: "#18181d", ink: "#ffffff", pop: "#a1a2f7" },
-  { ground: "#1b1819", ink: "#ffffff", pop: "#ff928b" },
-  { ground: "#171b1c", ink: "#ffffff", pop: "#71e6d8" },
-  { ground: "#1a191c", ink: "#ffffff", pop: "#f5ce6b" },
-  { ground: "#1c1817", ink: "#ffffff", pop: "#ff785c" },
-];
+// Same palettes, backdrops and reel motion as the solo wrap.
+const PALETTES = Object.values(cardPalettes);
+const RANK_CHAPTERS = ["activity", "projects", "season", "languages", "care"];
+const ARRIVAL = [0.16, 1, 0.3, 1];
+const REEL_VARIANTS = {
+  enter: { y: 42, scale: 1.035, opacity: 0 },
+  center: { y: 0, scale: 1, opacity: 1 },
+  exit: { y: -38, scale: 0.975, opacity: 0 },
+};
+
+function chapterOf(slide, index) {
+  if (slide.type === "party-intro") return "opening";
+  if (slide.type === "party-poll") return "crossing";
+  if (slide.type === "party-award") return "achievements";
+  if (slide.type === "party-finale") return "ending";
+  return RANK_CHAPTERS[index % RANK_CHAPTERS.length];
+}
+
+function ReelScene({ children, ...props }) {
+  const present = useIsPresent();
+  return <motion.div {...props} inert={!present} aria-hidden={!present || undefined}>{children}</motion.div>;
+}
 
 const TROPHY_ICONS = {
   crown: Crown,
@@ -108,13 +125,13 @@ function CopyAction({ label, value, ariaLabel }) {
   );
 }
 
-function PartyIntroSlide({ slide, members, reduced }) {
+function PartyIntroSlide({ slide, members, reduced, look }) {
   if (slide.variant === "how") {
     return (
       <div className={styles.slideCard}>
         <p className={styles.kicker}>{slide.subtitle}</p>
         <h2 className={styles.slideHeadline}>
-          <BlurText text={slide.title} animateBy="words" direction="bottom" effect="blur" trigger="load" delay={25} stepDuration={0.2} />
+          <SlideHeadline id={slide.id} text={slide.title} {...look} />
         </h2>
         <ol className={styles.roster}>
           {HOW_IT_WORKS.map((step, idx) => (
@@ -137,7 +154,7 @@ function PartyIntroSlide({ slide, members, reduced }) {
     <div className={styles.slideCard}>
       <p className={styles.kicker}>Welcome · {slide.subtitle}</p>
       <h2 className={styles.slideHeadline}>
-        <BlurText text={`Welcome to ${slide.title}`} animateBy="words" direction="bottom" effect="blur" trigger="load" delay={25} stepDuration={0.2} />
+        <SlideHeadline id={slide.id} text={`Welcome to ${slide.title}`} {...look} />
       </h2>
       <p className={styles.lead}>Everyone is in. Sit back and watch your year unfold together.</p>
       <ul className={styles.roster} aria-label="Party members">
@@ -193,7 +210,7 @@ function raceValue(row, t, maxVal) {
   return Math.round(row.value * (done / total));
 }
 
-function PartyRankSlide({ slide, reduced }) {
+function PartyRankSlide({ slide, reduced, look }) {
   const t = useRaceProgress(reduced, slide.id);
   const maxVal = Math.max(1, ...slide.rows.map((r) => r.value));
   const finalIndex = new Map(slide.rows.map((r, i) => [r.username, i]));
@@ -209,7 +226,7 @@ function PartyRankSlide({ slide, reduced }) {
         {slide.subtitle}{racing && ` · ${finished ? "Final" : MONTH_NAMES[Math.min(11, Math.floor(t * 12))]}`}
       </p>
       <h2 className={styles.slideHeadline}>
-        <BlurText text={slide.title} animateBy="words" direction="bottom" effect="blur" trigger="load" delay={25} stepDuration={0.2} />
+        <SlideHeadline id={slide.id} text={slide.title} {...look} />
       </h2>
       <ol className="sr-only" aria-label={`${slide.title} ranking`}>
         {slide.rows.map((entry, idx) => (
@@ -227,15 +244,16 @@ function PartyRankSlide({ slide, reduced }) {
               data-winner={finished && idx === 0 && entry.value > 0}
               transition={{ layout: { type: "spring", stiffness: 380, damping: 32 } }}
             >
+              <span className={styles.rankPlace}>{idx + 1}</span>
               <img className={styles.avatar} src={entry.avatarUrl} alt="" width="44" height="44" referrerPolicy="no-referrer" />
               <div className={styles.rankBarWrap}>
-                <div className={styles.memberName}>#{idx + 1} {entry.name} (@{entry.username})</div>
+                <div className={styles.memberName}>{entry.name} <span className={styles.memberHandle}>@{entry.username}</span></div>
                 {entry.detail && <div className={styles.memberHandle}>{entry.detail}</div>}
                 <span className={styles.rankTrack}>
                   <span className={styles.rankFill} style={{ width: `${pct}%` }} />
                 </span>
               </div>
-              <strong>{entry.shown.toLocaleString("en-US")} {slide.unit}</strong>
+              <strong>{entry.shown.toLocaleString("en-US")} <small>{slide.unit}</small></strong>
             </motion.li>
           );
         })}
@@ -267,7 +285,7 @@ function PollVerdict({ outcome, myVote, reduced }) {
   );
 }
 
-function PartyPollSlide({ slide, members, session, busy, remainingSec, onVote, reduced }) {
+function PartyPollSlide({ slide, members, session, busy, remainingSec, progressPct, onVote, reduced, look }) {
   const myVote = session?.memberId ? slide.votes?.[session.memberId] : undefined;
   const totalVotes = Object.keys(slide.votes ?? {}).length;
   const voteCounts = useMemo(() => {
@@ -282,89 +300,115 @@ function PartyPollSlide({ slide, members, session, busy, remainingSec, onVote, r
     const winners = slide.winners ?? [];
     const outcome = !session?.memberId ? null : !myVote ? "missed" : winners.includes(myVote) ? "right" : "wrong";
     const winnerRows = (slide.ranking ?? []).filter((r) => winners.includes(r.username));
+    const rightVoters = members.filter((m) => (slide.rightVoters ?? []).includes(m.username));
     return (
-      <div className={styles.slideCard}>
-        <p className={styles.kicker}>The answer · {slide.title}</p>
-        <h2 className={styles.slideHeadline}>
-          {winners.length ? `${winners.map((u) => `@${u}`).join(" & ")} took #${slide.place ?? 1}!` : "Nobody took it this time!"}
-        </h2>
-        <PollVerdict outcome={outcome} myVote={myVote} reduced={reduced} />
-        <ul className={styles.roster} aria-label="Poll answer">
-          {winnerRows.map((entry) => (
+      <div className={styles.slideCard} data-layout="split">
+        <div className={styles.revealCopy}>
+          <p className={styles.kicker}>The answer · {slide.title}</p>
+          <h2 className={styles.slideHeadline}>
+            <SlideHeadline id={`${slide.id}-answer`} {...look} chapter="milestone"
+              text={winners.length ? `${winners.map((u) => `@${u}`).join(" & ")} took #${slide.place ?? 1}!` : "Nobody took it this time!"} />
+          </h2>
+          <PollVerdict outcome={outcome} myVote={myVote} reduced={reduced} />
+          <div className={styles.rightVoters}>
+            {rightVoters.length > 0 && (
+              <span className={styles.avatarStack} aria-hidden="true">
+                {rightVoters.map((m) => <img key={m.id} src={m.avatarUrl} alt="" width="32" height="32" referrerPolicy="no-referrer" />)}
+              </span>
+            )}
+            <p className={styles.lead}>{rightVoters.length} of {members.length} guessed right.</p>
+          </div>
+        </div>
+        <ul className={styles.winnerStage} aria-label="Poll answer">
+          {winnerRows.map((entry, idx) => (
             <motion.li
               key={entry.username}
-              className={styles.memberCard}
-              initial={reduced ? false : { opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: reduced ? 0 : 0.4, delay: reduced ? 0 : 0.5 }}
+              className={styles.winnerCard}
+              initial={reduced ? false : { opacity: 0, y: 40, scale: 0.9, rotate: -3 }}
+              animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+              transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 220, damping: 18, delay: 0.35 + idx * 0.12 }}
             >
-              <img className={styles.avatar} src={entry.avatarUrl} alt="" width="44" height="44" referrerPolicy="no-referrer" />
-              <div className={styles.memberMeta}>
-                <p className={styles.memberName}>{entry.name}</p>
-                <p className={styles.memberHandle}>
-                  {entry.value.toLocaleString("en-US")} {slide.unit}{entry.detail ? ` · ${entry.detail}` : ""}
-                </p>
-              </div>
+              <span className={styles.winnerAvatar}>
+                <img src={entry.avatarUrl} alt="" width="112" height="112" referrerPolicy="no-referrer" />
+                <span className={styles.winnerCrown} aria-hidden="true"><Crown size={20} /></span>
+              </span>
+              <p className={styles.memberName}>{entry.name}</p>
+              <p className={styles.memberHandle}>@{entry.username}</p>
+              <p className={styles.winnerValue}>
+                <strong>{reduced ? entry.value.toLocaleString("en-US") : <CountUp to={entry.value} duration={0.9} separator="," />}</strong>
+                <span>{slide.unit}{entry.detail ? ` · ${entry.detail}` : ""}</span>
+              </p>
             </motion.li>
           ))}
         </ul>
-        <p className={styles.lead}>{(slide.rightVoters ?? []).length} of {members.length} guessed right.</p>
       </div>
     );
   }
 
   return (
     <div className={styles.slideCard}>
-      <div className={styles.inviteRow}>
+      <div className={styles.pollHead}>
         <p className={styles.kicker}>Vote Now · {totalVotes} of {members.length} voted</p>
         {remainingSec !== null && (
-          <span className={styles.countdownPill} aria-label={`${remainingSec} seconds left to vote`}>
-            {remainingSec}s left
+          <span className={styles.countdown} style={{ "--left": `${100 - progressPct}%` }} data-urgent={remainingSec <= 3}
+            aria-label={`${remainingSec} seconds left to vote`}>
+            <span aria-hidden="true">{remainingSec}</span>
           </span>
         )}
       </div>
       <h2 className={styles.slideHeadline}>
-        <BlurText text={slide.question} animateBy="words" direction="bottom" effect="blur" trigger="load" delay={25} stepDuration={0.2} />
+        <SlideHeadline id={slide.id} text={slide.question} {...look} />
       </h2>
       <fieldset className={styles.pollFieldset}>
         <legend className="sr-only">{slide.question}</legend>
         <div className={styles.choiceGrid}>
-          {members.map((m) => {
+          {members.map((m, idx) => {
             const picked = myVote === m.username;
             const count = voteCounts[m.username] ?? 0;
             return (
-              <label key={m.id} className={styles.choiceCard}>
+              <motion.label
+                key={m.id}
+                className={styles.choiceCard}
+                style={{ "--share": `${totalVotes ? Math.round((count / totalVotes) * 100) : 0}%` }}
+                initial={reduced ? false : { opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileTap={reduced ? undefined : { scale: 0.97 }}
+                transition={{ duration: reduced ? 0 : 0.35, delay: reduced ? 0 : 0.25 + idx * 0.06 }}
+              >
                 <input
                   type="radio"
+                  className={styles.choiceInput}
                   name={`poll-${slide.id}`}
                   value={m.username}
                   checked={picked}
                   disabled={!session?.memberToken || busy}
                   onChange={() => onVote(slide.id, m.username)}
                 />
-                <img className={styles.avatar} src={m.avatarUrl} alt="" width="40" height="40" referrerPolicy="no-referrer" />
-                <div className={styles.memberMeta}>
-                  <p className={styles.memberName}>{m.name}</p>
-                  <p className={styles.memberHandle}>@{m.username}</p>
-                </div>
+                <span className={styles.choiceKey} aria-hidden="true">
+                  {picked ? <Check size={16} /> : String.fromCharCode(65 + (idx % 26))}
+                </span>
+                <img className={styles.avatar} src={m.avatarUrl} alt="" width="48" height="48" referrerPolicy="no-referrer" />
+                <span className={styles.memberMeta}>
+                  <span className={styles.memberName}>{m.name}</span>
+                  <span className={styles.memberHandle}>@{m.username}</span>
+                </span>
                 {count > 0 && <span className={styles.voterChips}>{count} {count === 1 ? "vote" : "votes"}</span>}
-              </label>
+              </motion.label>
             );
           })}
         </div>
       </fieldset>
-      <span className={styles.lead} role="status">
-        {myVote ? `You voted for @${myVote}.` : session?.memberToken ? "Pick a teammate before time runs out." : "Watching as guest."}
+      <span className={styles.pollStatus} role="status">
+        {myVote ? `Locked in: @${myVote}` : session?.memberToken ? "Pick a teammate before time runs out." : "Watching as guest."}
       </span>
     </div>
   );
 }
 
-function PartyAwardSlide({ slide, reduced }) {
+function PartyAwardSlide({ slide, reduced, look }) {
   const Icon = TROPHY_ICONS[slide.award.trophy] ?? Trophy;
   return (
     <div className={styles.slideCard} style={{ "--award-accent": slide.award.accent }}>
-      <p className={styles.kicker}>Trophy · @{slide.username}</p>
       <div className={styles.trophyStage}>
         <motion.div
           className={styles.bigTrophy}
@@ -373,29 +417,39 @@ function PartyAwardSlide({ slide, reduced }) {
           animate={reduced ? { opacity: 1 } : { scale: [0.2, 1.2, 1], rotate: [-25, 8, 0], opacity: 1, y: 0 }}
           transition={{ duration: reduced ? 0 : 0.9, ease: [0.16, 1, 0.3, 1] }}
         >
-          <Trophy size={72} />
+          <Trophy size={84} />
           <span className={styles.trophyBadge}><Icon size={24} /></span>
         </motion.div>
         <motion.div
-          initial={reduced ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduced ? 0 : 0.45, delay: reduced ? 0 : 0.6 }}
-          style={{ textAlign: "center" }}
+          className={styles.trophyCopy}
+          initial={reduced ? false : { opacity: 0, x: 24 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: reduced ? 0 : 0.45, delay: reduced ? 0 : 0.5 }}
         >
-          <h2 className={styles.slideHeadline}>{slide.award.title}</h2>
-          <p className={styles.lead}>{slide.name} (@{slide.username}) · {slide.award.badge}</p>
+          <p className={styles.kicker}>Trophy · {slide.award.badge}</p>
+          <h2 className={styles.slideHeadline}><SlideHeadline id={slide.id} text={slide.award.title} {...look} /></h2>
+          <p className={styles.awardee}>
+            <img className={styles.avatar} src={slide.avatarUrl} alt="" width="44" height="44" referrerPolicy="no-referrer" />
+            <span>{slide.name} <span className={styles.memberHandle}>@{slide.username}</span></span>
+          </p>
           <p className={styles.lead}>{slide.award.tagline}</p>
         </motion.div>
-        <div className={styles.totalsGrid}>
-          {slide.highlights.map((item) => (
-            <div key={item.label} className={styles.statTile}>
-              <strong className={styles.statValue}>{typeof item.value === "number" && !reduced
-                ? <CountUp to={item.value} duration={0.65} separator="," />
-                : item.value}</strong>
-              <span className={styles.statLabel}>{item.label}</span>
-            </div>
-          ))}
-        </div>
+      </div>
+      <div className={styles.totalsGrid}>
+        {slide.highlights.map((item, idx) => (
+          <motion.div
+            key={item.label}
+            className={styles.statTile}
+            initial={reduced ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: reduced ? 0 : 0.4, delay: reduced ? 0 : 0.8 + idx * 0.08 }}
+          >
+            <strong className={styles.statValue}>{typeof item.value === "number" && !reduced
+              ? <CountUp to={item.value} duration={0.65} separator="," />
+              : item.value}</strong>
+            <span className={styles.statLabel}>{item.label}</span>
+          </motion.div>
+        ))}
       </div>
     </div>
   );
@@ -413,13 +467,13 @@ function downloadTrophy({ partyName, year, slide }) {
   });
 }
 
-function PartyFinaleSlide({ slide, slides, session, partyName, year, isHost, busy, onRestart }) {
+function PartyFinaleSlide({ slide, slides, session, partyName, year, isHost, busy, onRestart, reduced, look }) {
   const awardSlides = slides.filter((s) => s.type === "party-award");
   const mine = awardSlides.find((s) => s.memberId === session?.memberId);
   return (
     <div className={styles.slideCard}>
       <p className={styles.kicker}>Wrapped Party Complete</p>
-      <h2 className={styles.slideHeadline}>Squad Trophy Cabinet</h2>
+      <h2 className={styles.slideHeadline}><SlideHeadline id={slide.id} text="Squad Trophy Cabinet" {...look} chapter="projects" /></h2>
       {slide.oracleWinners?.length > 0 && (
         <p className={styles.lead}>
           Best Poll Oracle: {slide.oracleWinners.map((u) => `@${u}`).join(" & ")}
@@ -433,9 +487,17 @@ function PartyFinaleSlide({ slide, slides, session, partyName, year, isHost, bus
           </button>
         </div>
       )}
-      <ul className={styles.roster} aria-label="All party awards">
-        {awardSlides.map((entry) => (
-          <li key={entry.username} className={styles.memberCard}>
+      <ul className={styles.cabinet} aria-label="All party awards">
+        {awardSlides.map((entry, idx) => (
+          <motion.li
+            key={entry.username}
+            className={styles.cabinetCard}
+            style={{ "--award-accent": entry.award.accent }}
+            initial={reduced ? false : { opacity: 0, y: 24, rotate: idx % 2 ? 2 : -2 }}
+            animate={{ opacity: 1, y: 0, rotate: 0 }}
+            transition={{ duration: reduced ? 0 : 0.45, delay: reduced ? 0 : 0.3 + idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <span className={styles.cabinetIcon} aria-hidden="true"><Trophy size={20} /></span>
             <img className={styles.avatar} src={entry.avatarUrl} alt="" width="44" height="44" referrerPolicy="no-referrer" />
             <div className={styles.memberMeta}>
               <p className={styles.memberName}>{entry.award.title}</p>
@@ -446,11 +508,10 @@ function PartyFinaleSlide({ slide, slides, session, partyName, year, isHost, bus
               className={styles.secondaryBtn}
               aria-label={`Download @${entry.username}'s trophy`}
               onClick={() => downloadTrophy({ partyName, year, slide: entry })}
-              style={{ marginLeft: "auto" }}
             >
               <Download size={16} aria-hidden="true" />
             </button>
-          </li>
+          </motion.li>
         ))}
       </ul>
       <div className={styles.inviteRow}>
@@ -648,16 +709,16 @@ export default function PartyExperience({ initialCode = "" }) {
 
   if (party?.status === "playing") {
     const slide = party.slides[activeIndex] ?? party.slides[0];
-    const palette = SLIDE_PALETTES[activeIndex % SLIDE_PALETTES.length];
+    const [ground, ink, pop, flare, glow] = PALETTES[activeIndex % PALETTES.length];
+    const chapter = chapterOf(slide, activeIndex);
+    const look = { chapter, ink, pop, flare, reduced: Boolean(reduced) };
     const showConfetti = !reduced && (slide.type === "party-award" || (slide.type === "party-poll" && slide.revealed) || slide.type === "party-finale");
+    const counter = `${String(activeIndex + 1).padStart(2, "0")} / ${String(party.slides.length).padStart(2, "0")}`;
 
     return (
-      <section className={styles.stageShell} style={{ "--ground": palette.ground, "--ink": palette.ink, "--pop": palette.pop }} aria-label="Wrapped Party slideshow">
+      <ClickSpark sparkColor={pop} sparkSize={14} sparkRadius={28} sparkCount={8} duration={460} disabled={Boolean(reduced)}>
+      <section className={styles.stageShell} style={{ "--ground": ground, "--ink": ink, "--pop": pop, "--flare": flare, "--glow": glow }} aria-label="Wrapped Party slideshow">
         <header className={styles.stageHeader}>
-          <div>
-            <h1 className={styles.stageTitle}>{party.name} · {party.code}</h1>
-            <p className={styles.stageSub}>Slide {activeIndex + 1} of {party.slides.length}</p>
-          </div>
           <div className={styles.progressRail} role="progressbar" aria-label="Party reel progress" aria-valuemin={1} aria-valuemax={party.slides.length} aria-valuenow={activeIndex + 1}>
             {party.slides.map((s, idx) => {
               const width = idx < activeIndex ? 100 : idx === activeIndex ? progressPct : 0;
@@ -668,43 +729,75 @@ export default function PartyExperience({ initialCode = "" }) {
               );
             })}
           </div>
+          <div className={styles.stageMeta}>
+            <h1 className={styles.stageTitle}>{party.name} · {party.code}</h1>
+            <p className={styles.stageSub}>
+              <span className="sr-only">Slide {activeIndex + 1} of {party.slides.length}</span>
+              <span aria-hidden="true"><ShinyText key={activeIndex} text={counter} color={ink} shineColor={pop} trigger="view" speed={0.8} disabled={Boolean(reduced)} /></span>
+            </p>
+          </div>
           {error && <span className={styles.error} role="alert">{error}</span>}
         </header>
 
         <main className={styles.stageMain} aria-live="polite">
-          {showConfetti && <Confetti key={`${slide.id}-${slide.revealed ?? "1"}`} colors={[palette.pop, "#ffffff", "#a1a2f7", "#ff785c"]} variant="burst" delay={0.1} />}
-          <div key={slide.id} ref={surface} className={styles.activeSlide}>
-            {slide.type === "party-intro" && <PartyIntroSlide slide={slide} members={party.members} reduced={reduced} />}
-            {slide.type === "party-rank" && <PartyRankSlide slide={slide} reduced={reduced} />}
-            {slide.type === "party-poll" && (
-              <PartyPollSlide
-                slide={optimisticVote?.slideId === slide.id && session?.memberId
-                  ? { ...slide, votes: { ...slide.votes, [session.memberId]: optimisticVote.targetUsername } }
-                  : slide}
-                members={party.members}
-                session={session}
-                busy={busy}
-                remainingSec={remainingSec}
-                onVote={handleVote}
-                reduced={reduced}
-              />
-            )}
-            {slide.type === "party-award" && <PartyAwardSlide slide={slide} reduced={reduced} />}
-            {slide.type === "party-finale" && (
-              <PartyFinaleSlide
-                slide={slide}
-                slides={party.slides}
-                session={session}
-                partyName={party.name}
-                year={party.year}
-                isHost={isHost}
-                busy={busy}
-                onRestart={() => runHostAction(() => restartParty({ baseUrl: BASE_URL, code: party.code, hostToken: session.hostToken }))}
-              />
-            )}
-          </div>
+          <AnimatePresence initial={false} mode="sync">
+            <ReelScene
+              key={slide.id}
+              variants={reduced ? undefined : REEL_VARIANTS}
+              initial={reduced ? false : "enter"}
+              animate={reduced ? undefined : "center"}
+              exit={reduced ? undefined : "exit"}
+              transition={reduced ? { duration: 0 } : { duration: 0.42, ease: ARRIVAL }}
+              className={styles.scene}
+              data-chapter={chapter}>
+              <div className={styles.backdrop} aria-hidden="true">
+                <WrappedSlideBackdrop chapter={chapter} slideId={slide.id} ground={ground} pop={pop} flare={flare}
+                  reduced={Boolean(reduced)} feature={slide.type === "party-intro" || slide.type === "party-award"} />
+              </div>
+              <div className={styles.activeSlide}>
+                {slide.type === "party-intro" && <PartyIntroSlide slide={slide} members={party.members} reduced={reduced} look={look} />}
+                {slide.type === "party-rank" && <PartyRankSlide slide={slide} reduced={reduced} look={look} />}
+                {slide.type === "party-poll" && (
+                  <PartyPollSlide
+                    slide={optimisticVote?.slideId === slide.id && session?.memberId
+                      ? { ...slide, votes: { ...slide.votes, [session.memberId]: optimisticVote.targetUsername } }
+                      : slide}
+                    members={party.members}
+                    session={session}
+                    busy={busy}
+                    remainingSec={remainingSec}
+            progressPct={progressPct}
+                    onVote={handleVote}
+                    reduced={reduced}
+                    look={look}
+                  />
+                )}
+                {slide.type === "party-award" && <PartyAwardSlide slide={slide} reduced={reduced} look={look} />}
+                {slide.type === "party-finale" && (
+                  <PartyFinaleSlide
+                    slide={slide}
+                    slides={party.slides}
+                    session={session}
+                    partyName={party.name}
+                    year={party.year}
+                    isHost={isHost}
+                    busy={busy}
+                    onRestart={() => runHostAction(() => restartParty({ baseUrl: BASE_URL, code: party.code, hostToken: session.hostToken }))}
+                    reduced={reduced}
+                    look={look}
+                  />
+                )}
+              </div>
+            </ReelScene>
+          </AnimatePresence>
+          {showConfetti && (
+            <div className={styles.wipe} aria-hidden="true">
+              <Confetti key={`${slide.id}-${slide.revealed ?? "1"}`} colors={[pop, flare, glow, ink]} variant={slide.type === "party-finale" ? "both" : "burst"} delay={0.2} />
+            </div>
+          )}
         </main>
       </section>
+      </ClickSpark>
     );
   }
 

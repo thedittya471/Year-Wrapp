@@ -861,7 +861,8 @@ export default function WrapStats({ scene, reduced }) {
               <ShinyText text="Peak month" color="#78e5d8" shineColor="#ffffff" speed={1.4} trigger="view" disabled={Boolean(reduced)} />
             </span>
             {scene.highlight && <p className="sr-only">{scene.highlight}</p>}
-            <div className={styles.monthFlapWrap} aria-hidden="true">
+            <div className={styles.monthFlapWrap} aria-hidden="true"
+              style={{ "--flap-n": Math.max(7, boardText.length), "--flap-max": `${flapSize}px` }}>
               <SplitFlapText
                 text={boardText}
                 charset="alpha"

@@ -67,3 +67,5 @@ body:has(.result) { min-height: 0; }
   button { transition: none; }
   button:not(:disabled):hover, button:not(:disabled):active { transform: none; }
 }
+/* Headings focused from code (after loading or a lookup) need no ring. */
+[tabindex="-1"]:focus, .result h2[tabindex="-1"]:focus-visible { outline: none; }
