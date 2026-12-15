@@ -784,3 +784,4 @@
   .slideHeadline { font-size: clamp(2rem, 9.5vw, 2.75rem); overflow-wrap: break-word; }
 }
 .scene .memberCard .memberName { white-space: normal; }
+.nowrap { white-space: nowrap; }

@@ -820,7 +820,7 @@ export default function PartyExperience({ initialCode = "" }) {
             <div className={styles.partyIntro}>
               <div>
                 <p className={styles.kicker}>GitHub year in review · With friends</p>
-                <h1 className={styles.title}>Wrapped <ShinyText text="Party" color="#d9f875" shineColor="#ffffff" speed={1.35} trigger="view" />.</h1>
+                <h1 className={styles.title}>Wrapped <span className={styles.nowrap}><ShinyText text="Party" color="#d9f875" shineColor="#ffffff" speed={1.35} trigger="view" />.</span></h1>
                 <p className={styles.lead}>Compare your 2026 GitHub stats, vote in 10-second polls, and see who takes home a trophy.</p>
               </div>
               <div className={styles.partyArt} aria-hidden="true">

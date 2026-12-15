@@ -2001,3 +2001,17 @@
   /* The selected day renders at 1.85x, so long names need a smaller base. */
   .weekdayWheelBox :global(.option-wheel) { --ow-font-size: clamp(1.1rem, 6vw, 2.4rem) !important; }
 }
+@media (max-width: 22rem) {
+  /* Two share buttons per row, so the last one clears the Chapters dock. */
+  .shareActions { gap: .5rem; }
+  .shareActions button, .shareActions a { min-height: 44px; padding: 0 1rem; font-size: .875rem; }
+}
+@media (max-width: 47.5rem) {
+  /* The language banner is decoration; keep the pie and labels on screen. */
+  .langAsciiStage { height: 5.5rem; }
+  /* One row of bars; the pill list below names each colour. */
+  .eqColumns { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.4rem; }
+  .eqColPct { font-size: 0.7rem; }
+  .eqTrack { height: 4.5rem; }
+  .eqColName { display: none; }
+}

@@ -554,7 +554,7 @@ html {
   /* 10 em-sized tiles + gaps + padding must fit the gutter. */
   .launch-flap-overlay .split-flap-text { --split-flap-font-size: clamp(18px, calc((100vw - 120px) / 7.8), 34px) !important; }
 }
-@media (max-width: 24rem) {
+@media (max-width: 22rem) {
   /* Leave the username room: the button keeps its arrow and accessible name. */
   .launch-search-pill button[type="submit"] { padding-inline: 16px; }
   .launch-search-pill button[type="submit"] span {

@@ -69,6 +69,12 @@ export default function WrapExperience() {
   }, [state.status]);
 
   const launch = useRef(null);
+  // Mount the WebGL art after the entrance tween, so shader compiles don't stall the headline.
+  const [artReady, setArtReady] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setArtReady(true), 900);
+    return () => clearTimeout(id);
+  }, []);
   const isLanding = !partyCode && (state.status === "idle" || state.status === "error");
   useGSAP(() => {
     if (!isLanding || state.status !== "idle") return;
@@ -142,18 +148,20 @@ export default function WrapExperience() {
       <main>
         <section className="launch-hero hero" id="wrap-lookup" aria-labelledby="launch-heading" data-enter>
           <div className="launch-hero-bg" aria-hidden="true">
-            <Grainient
-              colors={["#0d0f0c", "#1a2015", "#161724", "#10120f"]}
-              type="radial"
-              speed={0.45}
-              flow={0.6}
-              silk={0.45}
-              softness={1}
-              grainAmount={0.07}
-              interactive={false}
-              clickSwirl={false}
-              intro={false}
-            />
+            {artReady && (
+              <Grainient
+                colors={["#0d0f0c", "#1a2015", "#161724", "#10120f"]}
+                type="radial"
+                speed={0.45}
+                flow={0.6}
+                silk={0.45}
+                softness={1}
+                grainAmount={0.07}
+                interactive={false}
+                clickSwirl={false}
+                intro={false}
+              />
+            )}
           </div>
           <div className="launch-container launch-hero-grid wrap">
             <div className="launch-hero-copy hero-text">
@@ -199,21 +207,23 @@ export default function WrapExperience() {
 
             <div className="launch-stage hero__media launch-orb-stage" data-launch-enter data-hero-stage>
               <div className="launch-orb-bg" aria-hidden="true">
-                <Orb
-                  colors={["#d9f875", "#a1a2f7", "#ff785c"]}
-                  backgroundColor="#000000"
-                  size={1.08}
-                  glow={1.35}
-                  bleed={1.2}
-                  wobble={0.85}
-                  highlight={1.1}
-                  speed={0.85}
-                  hoverIntensity={1.1}
-                  rotateOnHover
-                  followCursor
-                  clickPulse
-                  intro
-                />
+                {artReady && (
+                  <Orb
+                    colors={["#d9f875", "#a1a2f7", "#ff785c"]}
+                    backgroundColor="#000000"
+                    size={1.08}
+                    glow={1.35}
+                    bleed={1.2}
+                    wobble={0.85}
+                    highlight={1.1}
+                    speed={0.85}
+                    hoverIntensity={1.1}
+                    rotateOnHover
+                    followCursor
+                    clickPulse
+                    intro
+                  />
+                )}
               </div>
               <div className="launch-flap-overlay" aria-hidden="true">
                 <SplitFlapText
