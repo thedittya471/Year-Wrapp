@@ -408,6 +408,7 @@ test("mobile swipe turns slides in both directions", async ({ page, isMobile }) 
     await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: (fromY + toY) / 2 }] });
     await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: toY }] });
     await expect(page.locator('[data-chapter] > div[aria-hidden="true"] > div').first()).not.toHaveCSS("transform", "none");
+    await expect(page.locator('[class*="progressFill"]')).toHaveCSS("animation-play-state", "paused");
     await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   };
   await swipe(420, 160);

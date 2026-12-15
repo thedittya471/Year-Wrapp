@@ -33,13 +33,16 @@ const post = (url, payload, { signal, fetch } = {}) => requestJson(url, {
   signal,
 }, fetch);
 
-export const createParty = ({ baseUrl = "", username, partyName, year, tz, signal, fetch }) =>
+// Same time zone as the solo lookup, so both read the same stored wrap.
+const localTimeZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+export const createParty = ({ baseUrl = "", username, partyName, year, tz = localTimeZone(), signal, fetch }) =>
   post(api(baseUrl, "/api/parties"), { username, partyName, year, tz }, { signal, fetch });
 
 export const getParty = ({ baseUrl = "", code, signal, fetch }) =>
   requestJson(api(baseUrl, `/api/parties/${encodeURIComponent(code)}`), { signal }, fetch);
 
-export const joinParty = ({ baseUrl = "", code, username, tz, signal, fetch }) =>
+export const joinParty = ({ baseUrl = "", code, username, tz = localTimeZone(), signal, fetch }) =>
   post(api(baseUrl, `/api/parties/${encodeURIComponent(code)}/join`), { username, tz }, { signal, fetch });
 
 export const startParty = ({ baseUrl = "", code, hostToken, signal, fetch }) =>

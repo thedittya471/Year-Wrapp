@@ -78,13 +78,6 @@ html {
   font-weight: 700;
 }
 
-.launch-wordmark svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--color-accent);
-}
-
 .launch-nav-links { gap: clamp(12px, 3vw, 40px); }
 .launch-nav-links a,
 .footer-links a {

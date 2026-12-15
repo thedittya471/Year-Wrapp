@@ -56,11 +56,13 @@ describe("party slides & awards", () => {
     const awards = assignPartyAwards(members);
     const titles = [...awards.values()].map((a) => a.title);
     expect(new Set(titles).size).toBe(3);
-    expect(awards.get("m0").id).toBe("commit-titan");
+    expect(awards.get("m0")).toMatchObject({ id: "contribution-titan", badge: "300 contributions" });
     expect(awards.get("m1").id).toBe("unbreakable");
     expect(awards.get("m2").id).toBe("stargazer");
 
     const slides = buildPartySlides({ name: "Squad", year: 2026, members });
+    // The same number as the solo wrap, never the smaller commits-only count.
+    expect(slides.find((s) => s.id === "award-alice").highlights[0]).toEqual({ label: "Contributions", value: "300" });
     expect(slides.map((s) => s.id).slice(0, 8)).toEqual([
       "party-intro", "party-welcome", "rank-contributions", "poll-streak", "rank-streak",
       "poll-peak-month", "rank-peak-month", "rank-stars",

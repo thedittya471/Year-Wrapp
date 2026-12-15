@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { BrandMark } from "./Brand.jsx";
 import LatticeLoader from "./reactbits/LatticeLoader.jsx";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
@@ -27,6 +28,7 @@ export default function PendingScreen({ title, detail, onCancel }) {
         {detail && <p role="status">{detail}</p>}
       </div>
       {onCancel && <button type="button" className="loading-cancel" onClick={onCancel}>Cancel</button>}
+      <p className="loading-brand"><BrandMark alt="" /> by DevClub</p>
     </main>
   );
 }

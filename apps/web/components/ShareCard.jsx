@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import YearComparison from "./YearComparison.jsx";
 import GlareHover from "./reactbits/GlareHover.jsx";
+import { drawBrand, loadLogo } from "../lib/brand.js";
 import { contributionPeaks, formatPercent, languageBreakdown, wrapArchetypes } from "../lib/story-slides.js";
 import styles from "./StoryPlayer.module.css";
 
@@ -56,7 +57,7 @@ function drawPosterArt(ctx, ground, accent) {
   ctx.fillRect(32, 34, 35, 3);
 }
 
-function drawFooter(ctx, { username, year, accent, note, demo }) {
+function drawFooter(ctx, { year, accent, note, demo }) {
   ctx.fillStyle = accent;
   ctx.beginPath();
   ctx.arc(54, 906, 20, 0, Math.PI * 2);
@@ -82,7 +83,7 @@ function summaryRows(summary) {
 }
 
 function renderPoster(cardDef, data, onBlob) {
-  const { username, year, title, archetype, facts, languages, topRepos, monthly, note, demo, summary } = data;
+  const { username, year, title, archetype, facts, languages, topRepos, monthly, note, demo, summary, logo } = data;
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1920;
@@ -297,7 +298,8 @@ function renderPoster(cardDef, data, onBlob) {
     write(languages[0]?.name ?? "GitHub", 282, 764, "850 38px system-ui", accent, 220);
   }
 
-  drawFooter(ctx, { username, year, accent, note, demo });
+  drawFooter(ctx, { year, accent, note, demo });
+  drawBrand(ctx, logo);
   canvas.toBlob(onBlob, "image/png");
 }
 
@@ -332,12 +334,13 @@ export default function ShareCard({ wrap, demo }) {
     let cancelled = false;
     const urls = [];
     async function preparePosters() {
+      const logo = await loadLogo();
       for (const cardDef of cardDefs) {
         if (cancelled) return;
         const suffix = cardDef.id === "self" ? "" : `-${cardDef.id}`;
         const filename = `${wrap.username}-github-wrap-${wrap.year}${suffix}.png`;
         const blob = await new Promise((resolve) => {
-          renderPoster(cardDef, { username: wrap.username, year: wrap.year, title, archetype, facts, languages, topRepos, monthly, note, demo, summary }, resolve);
+          renderPoster(cardDef, { username: wrap.username, year: wrap.year, title, archetype, facts, languages, topRepos, monthly, note, demo, summary, logo }, resolve);
         });
         if (cancelled) return;
         if (!blob) throw new Error("PNG encoding failed");

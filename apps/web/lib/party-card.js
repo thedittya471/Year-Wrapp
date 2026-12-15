@@ -1,4 +1,6 @@
-export function renderAwardPoster({ partyName, year, slide }, onBlob) {
+import { drawBrand } from "./brand.js";
+
+export function renderAwardPoster({ partyName, year, slide, logo }, onBlob) {
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1920;
@@ -75,6 +77,7 @@ export function renderAwardPoster({ partyName, year, slide }, onBlob) {
     write(slide.topLanguage, 36, 812, "800 30px system-ui", ink, 460);
   }
 
-  write(`GITHUB WRAPPED PARTY · ${year}`, 36, 912, "750 14px monospace", accent, 460);
+  write(`GITHUB WRAPPED PARTY · ${year}`, 36, 912, "750 14px monospace", accent, 340);
+  drawBrand(ctx, logo);
   canvas.toBlob(onBlob, "image/png");
 }

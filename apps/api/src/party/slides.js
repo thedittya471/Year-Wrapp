@@ -1,10 +1,11 @@
 const MONTH = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" });
+const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const shortDay = (iso) => DAY.format(new Date(iso));
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export function extractMemberStats(wrap) {
   const s = wrap.summary;
   const contributions = s.contributions ?? 0;
-  const commits = s.commits ?? contributions;
   const activeDays = s.activeDays ?? 0;
   const streak = s.streak ?? 0;
   const stars = s.stars ?? 0;
@@ -22,7 +23,6 @@ export function extractMemberStats(wrap) {
   const languages = s.languages ?? [];
   return {
     contributions,
-    commits,
     activeDays,
     streak,
     streakStart: s.streakStart ?? null,
@@ -44,14 +44,14 @@ export function extractMemberStats(wrap) {
 
 const AWARD_POOL = [
   {
-    id: "commit-titan",
-    title: "The Commit Titan",
+    id: "contribution-titan",
+    title: "The Contribution Titan",
     trophy: "crown",
     accent: "#d9f875",
-    metric: (st) => st.commits,
-    eligible: (st) => st.commits > 0,
-    badge: (st) => `${st.commits.toLocaleString("en-US")} commits`,
-    tagline: (st) => `Led the charge with ${st.commits.toLocaleString("en-US")} commits across ${st.activeDays} active days.`,
+    metric: (st) => st.contributions,
+    eligible: (st) => st.contributions > 0,
+    badge: (st) => `${st.contributions.toLocaleString("en-US")} contributions`,
+    tagline: (st) => `Led the charge with ${st.contributions.toLocaleString("en-US")} contributions across ${st.activeDays} active days.`,
   },
   {
     id: "unbreakable",
@@ -61,7 +61,7 @@ const AWARD_POOL = [
     metric: (st) => st.streak,
     eligible: (st) => st.streak > 0,
     badge: (st) => `${st.streak}-day streak`,
-    tagline: (st) => `Locked in a ${st.streak}-day streak${st.streakStart ? ` (${st.streakStart} to ${st.streakEnd})` : ""}.`,
+    tagline: (st) => `Locked in a ${st.streak}-day streak${st.streakStart ? ` (${shortDay(st.streakStart)} – ${shortDay(st.streakEnd)})` : ""}.`,
   },
   {
     id: "stargazer",
@@ -230,11 +230,11 @@ const rankSlide = (id, title, subtitle, unit, rows, durationMs) => ({ id, type: 
 export function buildPartySlides(party, timings = DEFAULT_REEL_TIMINGS) {
   const { members, year, name } = party;
   const sum = (key) => members.reduce((total, m) => total + m.stats[key], 0);
-  const totals = { contributions: sum("contributions"), commits: sum("commits"), stars: sum("stars"), activeDays: sum("activeDays") };
+  const totals = { contributions: sum("contributions"), stars: sum("stars"), activeDays: sum("activeDays") };
   const awards = assignPartyAwards(members);
   const poll = (id, title, question, metricKey, unit, opts) =>
     buildPoll(id, title, question, metricKey, unit, members, { voteDurationMs: timings.voteMs, revealDurationMs: timings.revealMs, ...opts });
-  const streakDetail = (st) => st.streakStart ? `${st.streakStart} – ${st.streakEnd}` : "No streak";
+  const streakDetail = (st) => st.streakStart ? `${shortDay(st.streakStart)} – ${shortDay(st.streakEnd)}` : "No streak";
   const monthDetail = (st) => st.busiestMonth !== "—" ? `in ${st.busiestMonth}` : "No busy month";
   const contributionRows = buildRanking(members, "contributions", (st) => `${st.activeDays} active days`)
     .map((row) => ({ ...row, months: members.find((m) => m.id === row.memberId).stats.months }));
@@ -278,7 +278,7 @@ export function buildPartySlides(party, timings = DEFAULT_REEL_TIMINGS) {
         avatarUrl: m.avatarUrl,
         award,
         highlights: [
-          { label: "Commits", value: st.commits.toLocaleString("en-US") },
+          { label: "Contributions", value: st.contributions.toLocaleString("en-US") },
           { label: "Streak", value: `${st.streak} ${st.streak === 1 ? "day" : "days"}` },
           { label: "Active days", value: st.activeDays.toLocaleString("en-US") },
           { label: "Stars", value: st.stars.toLocaleString("en-US") },

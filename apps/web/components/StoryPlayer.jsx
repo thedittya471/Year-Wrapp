@@ -253,11 +253,12 @@ export default function StoryPlayer({ wrap, header, demo }) {
           tiltX.set(42 * ((event.clientX - bounds.left) / bounds.width - .5));
           tiltY.set(28 * ((event.clientY - bounds.top) / bounds.height - .5));
         }}
-        onPointerDown={() => setHeld(true)}
-        onPointerUp={() => setHeld(false)}
-        onPointerCancel={() => setHeld(false)}
-        onPointerLeave={() => { neutral(); setHeld(false); }}
+        // Dragging a finger cancels its pointer events, so touch holds through the touch events below.
+        onPointerDown={(event) => { if (event.pointerType === "mouse") setHeld(true); }}
+        onPointerUp={(event) => { if (event.pointerType === "mouse") setHeld(false); }}
+        onPointerLeave={(event) => { neutral(); if (event.pointerType === "mouse") setHeld(false); }}
         onTouchStart={(event) => {
+          setHeld(true);
           settleTravel();
           touch.current = event.touches.length === 1 && !event.target.closest("a, button, input, select")
             ? { x: event.touches[0].clientX, y: event.touches[0].clientY, native: false } : null;
@@ -281,8 +282,9 @@ export default function StoryPlayer({ wrap, header, demo }) {
           }
           setTravel(step, Math.abs(dy) / 150);
         }}
-        onTouchCancel={() => { touch.current = null; settleTravel(); }}
+        onTouchCancel={() => { setHeld(false); touch.current = null; settleTravel(); }}
         onTouchEnd={(event) => {
+          setHeld(event.touches.length > 0);
           const start = touch.current;
           touch.current = null;
           settleTravel();

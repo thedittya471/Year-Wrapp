@@ -1,7 +1,8 @@
 "use client";
 
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, GitFork } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { BrandMark, Wordmark } from "./Brand.jsx";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { createLookup } from "../lib/wrap-api.js";
@@ -133,8 +134,7 @@ export default function WrapExperience() {
       <header className="launch-header nav">
         <div className="launch-container launch-nav wrap">
           <span className="launch-wordmark nav__logo">
-            <GitFork aria-hidden="true" />
-            <span>GitHub Wrap</span>
+            <Wordmark />
           </span>
           <nav className="launch-nav-links nav__actions" aria-label="Main navigation">
             <a href="/party">
@@ -278,6 +278,7 @@ function Result({ wrap, onYear }) {
     <main ref={result} aria-labelledby="result-heading" className="result">
       <StoryPlayer key={`${wrap.username}-${wrap.year}`} wrap={wrap} demo={DEMO} header={
         <header className="result-bar">
+          <BrandMark />
           <div>
             <h2 ref={heading} tabIndex={-1} id="result-heading">@{wrap.username} · {wrap.year}</h2>
             {DEMO && <p className="note">Demo mode · Sample activity</p>}

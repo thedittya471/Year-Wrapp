@@ -10,7 +10,7 @@ const isAbort = (e) => e?.name === "AbortError";
  * error.kind: "offline" | "malformed" | "api" (api errors carry code, message, field?, retryAt?, status).
  * Success and failure payloads are validated separately, so one can never pass as the other.
  */
-export async function fetchWrap({ baseUrl = "", username, year, timeZone, recap = false, signal, fetch = globalThis.fetch }) {
+export async function fetchWrap({ baseUrl = "", username, year, timeZone, recap = false, signal, fetch = globalThis.fetch, retryMs = 3000 }) {
   const params = new URLSearchParams({ username });
   if (recap) params.set("view", "recap");
   if (year != null) params.set("year", String(year));
@@ -22,7 +22,12 @@ export async function fetchWrap({ baseUrl = "", username, year, timeZone, recap 
     res = await fetch(`${apiBase}/api/wrap?${params}`, { signal });
     body = await res.json().catch((e) => { if (isAbort(e)) throw e; return undefined; });
   } catch (e) {
-    return isAbort(e) ? { aborted: true } : fail("offline", OFFLINE);
+    if (isAbort(e)) return { aborted: true };
+    if (!retryMs) return fail("offline", OFFLINE);
+    // Try once more: a dropped connection or an API restart is usually over in seconds.
+    await new Promise((resolve) => setTimeout(resolve, retryMs));
+    return signal?.aborted ? { aborted: true }
+      : fetchWrap({ baseUrl, username, year, timeZone, recap, signal, fetch, retryMs: 0 });
   }
   if (body === undefined) return fail("malformed", MALFORMED);
   if (res.status === 200) {

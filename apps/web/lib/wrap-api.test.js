@@ -45,8 +45,14 @@ describe("fetchWrap", () => {
     expect(bad.error).toMatchObject({ code: "INVALID_YEAR", field: "year" });
   });
 
-  it("classifies a network rejection as offline", async () => {
-    expect((await run(() => Promise.reject(new TypeError("fetch failed")))).error.kind).toBe("offline");
+  it("retries a network rejection once, then reports offline", async () => {
+    let calls = 0;
+    const down = () => { calls++; return Promise.reject(new TypeError("fetch failed")); };
+    expect((await run(down, { retryMs: 1 })).error.kind).toBe("offline");
+    expect(calls).toBe(2);
+    calls = 0;
+    const restarting = () => calls++ ? json(builder)() : Promise.reject(new TypeError("fetch failed"));
+    expect((await run(restarting, { retryMs: 1 })).ok).toBe(true);
   });
 
   it("classifies non-JSON and mismatched payloads as malformed, never as a story", async () => {

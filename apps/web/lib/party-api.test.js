@@ -23,6 +23,15 @@ describe("party-api", () => {
     expect(res.data.party.code).toBe("WRAP42");
   });
 
+  it("sends the local time zone, so a party reads the same stored wrap as the solo lookup", async () => {
+    const sent = [];
+    const fetch = async (url, { body }) => { sent.push(JSON.parse(body).tz); return new Response(JSON.stringify({ party: validParty }), { status: 201 }); };
+    await createParty({ username: "meera", fetch });
+    await joinParty({ code: "WRAP42", username: "bob", fetch });
+    const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(sent).toEqual([zone, zone]);
+  });
+
   it("maps API errors and offline failures cleanly", async () => {
     const apiErr = await joinParty({
       code: "NOPE",

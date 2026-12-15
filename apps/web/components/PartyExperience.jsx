@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight, Award, Bookmark, Calendar, Check, Code2, Compass, Copy, Crown, Download, Flame,
-  Gem, GitFork, MoonStar, Radio, Rocket, Shield, Sparkles, Star, Trophy, Users, X, Zap,
+  Gem, MoonStar, Radio, Rocket, Shield, Sparkles, Star, Trophy, Users, X, Zap,
 } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useGSAP } from "@gsap/react";
@@ -12,6 +12,8 @@ import {
   createParty, getParty, joinParty, loadPartySession, restartParty,
   savePartySession, startParty, subscribeParty, voteParty,
 } from "../lib/party-api.js";
+import { loadLogo } from "../lib/brand.js";
+import { BrandMark, Wordmark } from "./Brand.jsx";
 import { renderAwardPoster } from "../lib/party-card.js";
 import { cardPalettes } from "../lib/card-designs.js";
 import PendingScreen from "./PendingScreen.jsx";
@@ -455,8 +457,8 @@ function PartyAwardSlide({ slide, reduced, look }) {
   );
 }
 
-function downloadTrophy({ partyName, year, slide }) {
-  renderAwardPoster({ partyName, year, slide }, (blob) => {
+async function downloadTrophy({ partyName, year, slide }) {
+  renderAwardPoster({ partyName, year, slide, logo: await loadLogo() }, (blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -730,6 +732,7 @@ export default function PartyExperience({ initialCode = "" }) {
             })}
           </div>
           <div className={styles.stageMeta}>
+            <BrandMark />
             <h1 className={styles.stageTitle}>{party.name} · {party.code}</h1>
             <p className={styles.stageSub}>
               <span className="sr-only">Slide {activeIndex + 1} of {party.slides.length}</span>
@@ -809,8 +812,7 @@ export default function PartyExperience({ initialCode = "" }) {
       <div className={styles.container}>
         <header className={styles.nav}>
           <a className={styles.wordmark} href="/">
-            <GitFork aria-hidden="true" />
-            <span>GitHub Wrap</span>
+            <Wordmark />
           </a>
           <a className={styles.navLink} href="/">Solo Wrap</a>
         </header>

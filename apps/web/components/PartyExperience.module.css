@@ -39,8 +39,6 @@
   text-decoration: none;
 }
 
-.wordmark svg { color: var(--color-accent, #1ed760); }
-
 .navLink {
   display: inline-flex;
   align-items: center;
@@ -264,6 +262,7 @@
   --soft: color-mix(in srgb, var(--ink, #fff) 74%, var(--ground, #171b18));
   --line: color-mix(in srgb, var(--ink, #fff) 20%, transparent);
   --glass: color-mix(in srgb, var(--ground, #171b18) 58%, transparent);
+  --gutter: clamp(16px, 4vw, 48px);
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -283,7 +282,7 @@
   z-index: 3;
   display: grid;
   gap: 10px;
-  padding: max(12px, env(safe-area-inset-top)) clamp(16px, 4vw, 48px) 0;
+  padding: max(12px, env(safe-area-inset-top)) var(--gutter) 0;
   pointer-events: none;
 }
 
@@ -294,7 +293,7 @@
   gap: 12px;
 }
 
-.stageTitle { margin: 0; font-family: var(--font-display, system-ui, sans-serif); font-size: 0.95rem; font-weight: 700; }
+.stageTitle { flex: 1; min-width: 0; overflow-wrap: anywhere; margin: 0; font-family: var(--font-display, system-ui, sans-serif); font-size: 0.95rem; font-weight: 700; }
 .stageSub {
   flex: none;
   white-space: nowrap;
@@ -368,7 +367,7 @@
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
   justify-items: center;
-  padding: clamp(5rem, 11vh, 6.5rem) clamp(1.15rem, 5vw, 4.5rem) clamp(2rem, 6vh, 4rem);
+  padding: clamp(4.25rem, 11vh, 6.5rem) var(--gutter) clamp(1.25rem, 6vh, 4rem);
   will-change: transform;
 }
 .scene[aria-hidden="true"] { pointer-events: none; }
@@ -387,7 +386,7 @@
 .slideCard {
   width: min(100%, 60rem);
   display: grid;
-  gap: 20px;
+  gap: clamp(12px, 2.6vh, 20px);
 }
 
 .kicker {
@@ -402,7 +401,8 @@
 .slideHeadline {
   margin: 0;
   font-family: var(--font-display, system-ui, sans-serif);
-  font-size: clamp(2.15rem, 6vw, 5.15rem);
+  /* Height counts too: slides turn by themselves, so they should fit without scrolling. */
+  font-size: clamp(1.75rem, min(6vw, 8.5vh), 5.15rem);
   font-weight: 800;
   line-height: 1.02;
   letter-spacing: -0.035em;
@@ -417,6 +417,7 @@
 }
 
 .statTile {
+  container-type: inline-size;
   background: var(--glass);
   backdrop-filter: blur(14px);
   border: 1px solid var(--line);
@@ -427,8 +428,9 @@
 .statValue {
   display: block;
   font-family: var(--font-display, system-ui, sans-serif);
-  font-size: clamp(1.75rem, 4vw, 3rem);
-  line-height: 0.95;
+  /* "365 days" is about 5.5em wide and must stay inside its tile. */
+  font-size: clamp(1rem, 17cqi, 2.25rem);
+  line-height: 1.1;
   white-space: nowrap;
   letter-spacing: -0.04em;
   font-weight: 800;
@@ -459,20 +461,22 @@
   color: var(--pop, #d9f875);
 }
 
+/* Rows share the list's columns, so every bar starts and ends at the same place. */
 .rankList {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 10px;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: clamp(6px, 1.3vh, 10px) 12px;
 }
 
 .rankRow {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
+  padding: clamp(8px, 1.6vh, 12px) 18px;
   border-radius: 14px;
   background: var(--glass);
   backdrop-filter: blur(14px);
@@ -498,7 +502,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: clamp(20px, 4vw, 48px);
-  padding: clamp(20px, 4vw, 40px);
+  padding: clamp(14px, min(4vw, 4vh), 40px);
   border-radius: 24px;
   background: var(--glass);
   backdrop-filter: blur(14px);
@@ -543,13 +547,14 @@
   justify-self: center;
   display: grid;
   place-items: center;
-  width: clamp(120px, 18vw, 180px);
-  height: clamp(120px, 18vw, 180px);
+  width: clamp(76px, min(30vw, 22vh), 180px);
+  aspect-ratio: 1;
   border-radius: 50%;
   color: var(--award-accent, var(--pop, #d9f875));
   background: radial-gradient(circle, color-mix(in srgb, var(--award-accent, #d9f875) 35%, transparent), transparent 70%);
   box-shadow: 0 0 48px color-mix(in srgb, var(--award-accent, #d9f875) 45%, transparent);
 }
+.bigTrophy > svg { width: 47%; height: 47%; }
 .trophyBadge {
   position: absolute;
   right: 6px;
@@ -588,6 +593,9 @@
 .lobbyCode .codeBadge { background: transparent; border-color: transparent; }
 .activeSlide { width: 100%; display: grid; justify-items: center; }
 .scene .memberCard { background: var(--glass); backdrop-filter: blur(14px); border-color: var(--line); }
+/* Step numbers lead their row; only the trailing Host tag is pushed to the far edge. */
+.scene .tag:first-child { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; }
+.scene .roster { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
 .scene .lead { color: var(--soft); }
 .scene .memberHandle, .scene .statLabel { color: var(--soft); }
 .scene .rankRow strong { font-family: var(--font-display, system-ui, sans-serif); font-size: clamp(1.1rem, 2.2vw, 1.6rem); font-variant-numeric: tabular-nums; }
@@ -731,17 +739,19 @@
 
 /* Rank: big place numbers. */
 .rankPlace {
-  min-width: 2ch;
+  text-align: center;
   font: 800 clamp(1.4rem, 3vw, 2.1rem)/1 var(--font-display, system-ui, sans-serif);
   color: var(--soft);
   font-variant-numeric: tabular-nums;
 }
 .rankRow[data-winner="true"] .rankPlace { color: var(--pop); }
+.rankRow strong { text-align: right; white-space: nowrap; }
 .rankRow strong small { font-size: 0.6em; font-weight: 600; color: var(--soft); }
 
 /* Award. */
-.trophyCopy { display: grid; gap: 14px; min-width: 0; }
-.awardee { margin: 0; color: var(--ink); display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.05rem; }
+.trophyCopy { display: grid; gap: clamp(8px, 1.8vh, 14px); min-width: 0; }
+.awardee { margin: 0; color: var(--ink); display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.05rem; text-align: left; }
+.awardee .memberHandle { display: block; overflow-wrap: anywhere; }
 
 /* Finale cabinet. */
 .cabinet {
@@ -749,7 +759,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
   gap: 12px;
 }
 .cabinetCard {
@@ -763,25 +773,40 @@
   border: 1px solid var(--line);
   border-left: 4px solid var(--award-accent, var(--pop));
 }
-.cabinetCard .memberMeta { flex: 1; }
+.cabinetCard .memberMeta { flex: 1; overflow-wrap: anywhere; }
+.cabinetCard .secondaryBtn { flex: none; width: 44px; padding: 0; }
 .cabinetIcon { color: var(--award-accent, var(--pop)); flex: none; }
 
 @media (max-width: 48rem) {
   .slideCard[data-layout="split"], .trophyStage { grid-template-columns: 1fr; }
   .trophyStage { justify-items: center; text-align: center; }
-  .trophyCopy, .awardee { justify-items: center; justify-content: center; }
+  .trophyCopy { justify-items: center; }
+  .bigTrophy { width: clamp(64px, 13vh, 120px); }
   .countdown { width: 52px; height: 52px; font-size: 1.1rem; }
-  .rankRow { grid-template-columns: auto auto minmax(0, 1fr); row-gap: 4px; padding: 12px 14px; }
-  .rankRow strong { grid-column: 3; }
+  .stageShell .kicker { font-size: .75rem; letter-spacing: .05em; }
+  .rankRow { padding-inline: 14px; }
+  .rankBarWrap { gap: 4px; }
+  .rankRow strong { line-height: 1.1; }
+  .rankRow strong small { display: block; font: 600 .6875rem/1.3 var(--font-body, system-ui, sans-serif); letter-spacing: 0; }
+  .totalsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .statTile { padding: 10px 14px; }
+  .choiceGrid, .scene .roster, .cabinet { gap: 8px; }
+  .scene .memberCard { padding: 8px 14px; }
+  .choiceCard { min-height: 60px; padding: 8px 14px; }
+  .choiceCard .avatar, .scene .memberCard .avatar { width: 40px; height: 40px; }
+  .winnerCard { padding: clamp(12px, 2.4vh, 20px); }
+  .winnerAvatar img { width: clamp(64px, 13vh, 96px); height: clamp(64px, 13vh, 96px); }
+  .cabinetCard { padding: 8px 12px; }
+  .cabinetIcon { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .choiceCard, .choiceCard::before { transition: none; }
   .countdown[data-urgent="true"] > span { animation: none; }
 }
-.slideCard[data-layout="split"] .slideHeadline { font-size: clamp(1.85rem, 4.2vw, 3.6rem); overflow-wrap: break-word; }
+.slideCard[data-layout="split"] .slideHeadline { font-size: clamp(1.6rem, min(4.2vw, 8.5vh), 3.6rem); overflow-wrap: break-word; }
 .cabinetCard .memberName { white-space: normal; }
 @media (max-width: 30rem) {
-  .slideHeadline { font-size: clamp(2rem, 9.5vw, 2.75rem); overflow-wrap: break-word; }
+  .slideHeadline { font-size: clamp(1.6rem, min(9.5vw, 5vh), 2.75rem); overflow-wrap: break-word; }
 }
 .scene .memberCard .memberName { white-space: normal; }
 .nowrap { white-space: nowrap; }
