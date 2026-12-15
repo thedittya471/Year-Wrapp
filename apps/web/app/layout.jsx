@@ -1,3 +1,4 @@
+import SiteAnalytics from "../components/SiteAnalytics.jsx";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 import "./tokens.css";
@@ -26,7 +27,10 @@ export default function RootLayout({ children }) {
           href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;700&family=IBM+Plex+Mono:wght@400;600&family=Unbounded:wght@700;800&display=swap"
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <SiteAnalytics />
+      </body>
     </html>
   );
 }

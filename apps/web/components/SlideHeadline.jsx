@@ -10,7 +10,7 @@ import SplitText from "./reactbits/SplitText.jsx";
 export default function SlideHeadline({ id, chapter, text, ink, pop, flare, reduced }) {
   if (reduced) return text;
   if (chapter === "activity" || chapter === "cadence" || chapter === "season") {
-    return <SplitText key={id} text={text} splitType="words" effect="rise" trigger="mount" delay={30} duration={0.55} textAlign="inherit" tag="span" />;
+    return <SplitText key={id} text={text} splitType="words" effect="rise" trigger="load" delay={30} duration={0.55} textAlign="inherit" tag="span" />;
   }
   if (chapter === "projects" || chapter === "launches") {
     return <GradientText key={id} colors={[ink, pop, flare]} animationSpeed={6}>{text}</GradientText>;

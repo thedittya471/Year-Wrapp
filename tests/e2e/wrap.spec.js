@@ -455,6 +455,22 @@ test("story follows the visible mobile viewport as browser controls move", async
   await expect(page.getByRole("navigation", { name: "Jump to a scene" })).toBeInViewport();
 });
 
+test("every recap slide fits a phone screen without scrolling", async ({ page, isMobile }, info) => {
+  test.skip(!isMobile, "requires the mobile viewport profile");
+  await page.setViewportSize({ width: 360, height: 600 });
+  await page.goto("/");
+  await submit(page, handle(info, "meera-fit"));
+  const total = Number(await scene(page).getAttribute("aria-valuemax"));
+  for (let n = 1; n <= total; n++) {
+    await go(page, n);
+    const current = page.locator("[data-scene-id]");
+    const id = await current.getAttribute("data-scene-id");
+    await expect.poll(() => current.evaluate((el) => el.scrollHeight - el.clientHeight), { message: id }).toBeLessThanOrEqual(2);
+    // The streak title sits low on the screen; it must reveal without a page scroll.
+    if (id === "streak") await expect(current.getByText("Longest", { exact: true })).toHaveCSS("opacity", "1");
+  }
+});
+
 test("short mobile screens can scroll to the share download", async ({ page, isMobile }) => {
   test.skip(!isMobile, "requires the mobile touch profile");
   await page.emulateMedia({ reducedMotion: "reduce" });

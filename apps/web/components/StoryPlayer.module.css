@@ -1799,7 +1799,8 @@
 @media (max-width: 47.5rem), (orientation: landscape) and (max-height: 31rem) and (pointer: coarse) {
   .player {
     --gutter: max(clamp(1rem, 4vw, 1.5rem), env(safe-area-inset-left), env(safe-area-inset-right));
-    --poster-width: clamp(8.5rem, 28svh, min(72vw, 17rem));
+    /* Whatever height the title, buttons and dock leave free, at 9:16. */
+    --poster-width: clamp(8.5rem, calc((100svh - 345px) * .5625), min(72vw, 17rem));
     grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
   }
   .header { position: relative; inset: auto; grid-area: 1 / 1; }
@@ -1988,8 +1989,9 @@
 }
 @media (max-width: 47.5rem) {
   /* Chapters sits bottom-left, so the continue cue takes bottom-right. */
-  .scrollCue { justify-self: end; justify-items: end; margin-right: var(--gutter); }
-  .scrollHint { order: -1; }
+  .scrollCue { grid-auto-flow: column; align-items: center; justify-self: end; justify-items: end; margin-right: var(--gutter); }
+  /* Beside the arrow, not above it, where it would cover the slide. */
+  .scrollHint { order: -1; max-width: calc(100vw - 2 * var(--gutter) - 10.5rem); font-size: .7rem; text-align: end; }
 }
 @media (max-width: 47.5rem) {
   /* Fit every flap tile (0.78em wide + 6px gaps) inside the column. */
@@ -2007,11 +2009,69 @@
   .shareActions button, .shareActions a { min-height: 44px; padding: 0 1rem; font-size: .875rem; }
 }
 @media (max-width: 47.5rem) {
-  /* The language banner is decoration; keep the pie and labels on screen. */
-  .langAsciiStage { height: 5.5rem; }
+  /* The language banner is decoration and repeats the readout below it. */
+  .langAsciiStage { display: none; }
   /* One row of bars; the pill list below names each colour. */
   .eqColumns { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.4rem; }
   .eqColPct { font-size: 0.7rem; }
   .eqTrack { height: 4.5rem; }
   .eqColName { display: none; }
+}
+@media (max-width: 47.5rem) {
+  /* Artwork takes the height its slide has left, so each stat reads without scrolling. */
+  .introStage { justify-self: center; }
+  .introStage > :global(.holo-card) { --hc-w: clamp(9rem, calc((100dvh - 350px) * .716), 17.5rem) !important; }
+
+  .profileThree { gap: 1rem; }
+  .profileLeftCol { grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: 1rem; }
+  .profileLeftCol .profileCardWrap { width: 100%; }
+  .profileLeftCol :global(.profile-card__info) { display: none; }
+  .headlineLine { white-space: normal; overflow-wrap: anywhere; }
+  /* The carousel scales its cards by its own width, so let it bleed past the column. */
+  .profileRightDepth {
+    --carousel-w: clamp(20rem, calc((100dvh - 375px) * 1.45), 30rem);
+    justify-self: center;
+    width: var(--carousel-w);
+    height: calc(var(--carousel-w) * .69);
+  }
+  .profileRightDepth :global(.depth-carousel) { min-height: 0; }
+  .profileRightDepth :global(.depth-carousel__arrow--prev) { left: max(8px, calc((var(--carousel-w) - 100vw) / 2 + 8px)); }
+  .profileRightDepth :global(.depth-carousel__arrow--next) { right: max(8px, calc((var(--carousel-w) - 100vw) / 2 + 8px)); }
+
+  .streakStageBand { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; margin-bottom: 1rem; }
+  .streakCenterOrbit { grid-column: 1 / -1; grid-row: 1; justify-self: center; align-content: center; width: 16rem; min-width: 0; min-height: 16rem; }
+  /* The ring is drawn at a fixed 330px. */
+  .streakRingText { place-content: center; transform: scale(.78); }
+  .streakRuler { margin-bottom: 1rem; }
+
+  .contribGrid, .contribLeft { gap: 1rem; }
+  .contribRight .contribPixelCard { width: 100%; height: auto; padding: 1.25rem; }
+
+  .weekdayWheelBox { height: min(16rem, 30dvh); }
+
+  .starsSplit { gap: 1rem; }
+  .starsCopy { gap: .75rem; }
+  .starsCopy .statHeadline { max-width: none; font-size: clamp(1.6rem, 8vw, 2.4rem); }
+  .starsCopy .caption { margin-top: 0; }
+  .starsOrbitStage { width: clamp(11rem, calc(100dvh - 430px), min(80vw, 20rem)); }
+
+  .langRedesign, .languageSpectrumFigure, .eqStage { gap: 1rem; }
+
+  /* Chart text is in viewBox units: 800 units across a phone needs about 26 for 11px. */
+  .activityWaveStage .activityWaveCard { padding: 0; }
+  .activityWaveLabel { font-size: 26px; }
+  .activityWaveTooltip { font-size: 30px; }
+}
+@media (max-width: 47.5rem) and (max-height: 40rem) {
+  /* Small phones: trim headings, the streak ring and the bar chart. */
+  .scene { padding-top: .5rem; }
+  .statScene .statHeadline { font-size: 1.6rem; }
+  .langHeadCol .caption { margin-top: 0; }
+  .streakCenterOrbit { width: 12rem; min-height: 12rem; }
+  .streakRingText { transform: scale(.58); }
+  .streakTitle { font-size: 1.5rem; }
+  .eqTrack { height: 3rem; }
+  .languagePills { gap: .35rem; }
+  .activityWaveStage { gap: .75rem; }
+  .activityBigStats { padding-top: .75rem; gap: .6rem 1rem; }
 }

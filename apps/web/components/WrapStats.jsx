@@ -183,8 +183,8 @@ function YearActivityExplorer({ scene, reduced }) {
                   <circle cx={activePoint.x} cy={activePoint.y} r="4.5" fill="#ffffff" stroke="#78e5d8" strokeWidth="2.5" />
                   <text
                     x={activePoint.x}
-                    y={Math.max(18, activePoint.y - 16)}
-                    textAnchor="middle"
+                    y={Math.max(24, activePoint.y - 16)}
+                    textAnchor={activeIdx === 0 ? "start" : activeIdx === months.length - 1 ? "end" : "middle"}
                     className={styles.activityWaveTooltip}
                   >
                     {activePoint.short} · {activePoint.days}d
@@ -311,7 +311,7 @@ function LanguagePie({ shares, label, headline, caption, reduced }) {
                 text={headline}
                 splitType="words"
                 effect="rise"
-                trigger="mount"
+                trigger="load"
                 delay={30}
                 duration={0.55}
                 textAlign="inherit"
@@ -492,7 +492,7 @@ function StatHeadlineText({ scene, reduced }) {
   if (reduced) return scene.id === "weekday" ? scene.text.replace(/^Busiest day\s+/i, "Busiest day\n") : scene.text;
   const ch = scene.chapter;
   if (ch === "activity" || ch === "season") {
-    return <SplitText key={scene.id} text={scene.text} splitType="words" effect="rise" trigger="mount" delay={30} duration={0.55} textAlign="inherit" tag="span" />;
+    return <SplitText key={scene.id} text={scene.text} splitType="words" effect="rise" trigger="load" delay={30} duration={0.55} textAlign="inherit" tag="span" />;
   }
   if (ch === "projects" || ch === "launches") {
     return <GradientText key={scene.id} colors={["#ffffff", "#d9f875", "#a1a2f7"]} animationSpeed={6}>{scene.text}</GradientText>;
@@ -561,7 +561,7 @@ function makeArchetypeArt(title, tagline, proof, accent, index) {
     <text x="48" y="528" font-family="sans-serif" font-size="44" font-weight="800" fill="#ffffff">${esc(title)}</text>
     <text x="48" y="580" font-family="sans-serif" font-size="24" font-weight="700" fill="${accent}">${esc(tagline)}</text>
     <foreignObject x="48" y="616" width="584" height="164">
-      <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:sans-serif;font-size:21px;line-height:1.45;color:#d4d4d8;">${esc(proof)}</div>
+      <div xmlns="http://www.w3.org/1999/xhtml" style="font-family:sans-serif;font-size:28px;line-height:1.35;color:#d4d4d8;">${esc(proof)}</div>
     </foreignObject>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
@@ -766,7 +766,7 @@ export default function WrapStats({ scene, reduced }) {
                 text={scene.text}
                 splitType="words"
                 effect="rise"
-                trigger="mount"
+                trigger="load"
                 delay={35}
                 duration={0.55}
                 textAlign="center"
