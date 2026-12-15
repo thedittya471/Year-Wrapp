@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, List } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { storySlides } from "../lib/story-slides.js";
 import { cardPalettes, styleStory } from "../lib/card-designs.js";
 import { recapCards } from "./RecapCards.jsx";
-import OctoberChapter, { LAST_OCTOBER_BEAT, OCTOBER_CONTROLS, ProgramLinks } from "./OctoberChapter.jsx";
+import OctoberChapter, { LAST_OCTOBER_BEAT, ProgramLinks } from "./OctoberChapter.jsx";
 import ClickSpark from "./reactbits/ClickSpark.jsx";
 import ShinyText from "./reactbits/ShinyText.jsx";
 import Confetti from "./Confetti.jsx";
@@ -25,7 +24,9 @@ const WHEEL_THRESHOLD = 72;
 const TOUCH_THRESHOLD = 45;
 const WHEEL_GESTURE_GAP_MS = 160;
 const WHEEL_COOLDOWN_MS = 680;
-const IDLE_HINT_MS = 3500;
+// Same pace as the Party reel: a short intro, then 7 seconds a slide.
+const INTRO_S = 4.5;
+const REEL_S = 7;
 const REEL_VARIANTS = {
   enter: (direction) => ({ y: direction * 42, scale: 1.035, opacity: 0 }),
   center: { y: 0, scale: 1, opacity: 1 },
@@ -62,15 +63,14 @@ export default function StoryPlayer({ wrap, header, demo }) {
   const [{ index, beat, direction, nav }, setPosition] = useState({ index: 0, beat: 0, direction: 1, nav: 0 });
   const touch = useRef(null);
   const stage = useRef(null);
-  const chapterMenu = useRef(null);
   const wheelDelta = useRef(0);
   const gestureTimer = useRef(null);
   const wheelLockUntil = useRef(0);
   const lastWheelTime = useRef(0);
   const lastWheelAbsDelta = useRef(0);
   const gestureConsumed = useRef(false);
-  const [idle, setIdle] = useState(false);
-  const [chaptersOpen, setChaptersOpen] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [paused, setPaused] = useState(false);
   const reduced = useReducedMotion();
   const travel = useSpring(0, SPRING);
   const tiltX = useSpring(0, SPRING);
@@ -117,7 +117,14 @@ export default function StoryPlayer({ wrap, header, demo }) {
 
   useEffect(() => {
     const onKey = (event) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName) || event.target?.closest?.("details[open]")) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName)) return;
+      if (event.key === " ") {
+        // Space pauses the reel, unless it is pressing a control.
+        if (event.target?.closest?.("a, button, [role='button'], [tabindex='0']")) return;
+        event.preventDefault();
+        setPaused((value) => !value);
+        return;
+      }
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "PageUp" && event.key !== "PageDown") return;
       event.preventDefault();
       move(event.key === "ArrowLeft" || event.key === "ArrowUp" || event.key === "PageUp" ? -1 : 1);
@@ -138,13 +145,6 @@ export default function StoryPlayer({ wrap, header, demo }) {
     tiltX.jump(0);
     tiltY.jump(0);
   }, [index, beat, scene.id, tiltX, tiltY]);
-  useEffect(() => {
-    setIdle(false);
-    if (index >= last) return undefined;
-    const timer = setTimeout(() => setIdle(true), IDLE_HINT_MS);
-    return () => clearTimeout(timer);
-  }, [index, beat, last]);
-
   useGSAP(() => {
     const incoming = stage.current?.querySelector(`[data-scene-id="${scene.id}"] [data-scene-content]`);
     if (!incoming || nav > 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -157,11 +157,6 @@ export default function StoryPlayer({ wrap, header, demo }) {
       index, beat: 0, direction: index < position.index ? -1 : 1,
       nav: index === position.index ? position.nav : position.nav + 1,
     }));
-  }
-
-  function closeChapterMenu() {
-    chapterMenu.current.open = false;
-    chapterMenu.current.querySelector("summary").focus();
   }
 
   const neutral = () => { tiltX.set(0); tiltY.set(0); };
@@ -205,31 +200,14 @@ export default function StoryPlayer({ wrap, header, demo }) {
           <button key={slide.id} type="button" aria-label={`Go to scene ${n + 1}`}
             aria-current={n === index ? "step" : undefined} disabled={last === 0}
             data-state={n === index ? "current" : n < index ? "done" : "todo"}
-            onClick={() => jumpToScene(n)} />
+            onClick={() => jumpToScene(n)}>
+            {n === index && n < last && !reduced && (
+              <span key={`${nav}-${beat}`} className={styles.progressFill} data-paused={held || paused || undefined}
+                style={{ animationDuration: `${n === 0 ? INTRO_S : REEL_S}s` }} onAnimationEnd={() => move(1)} />
+            )}
+          </button>
         ))}
       </nav>
-
-      <details ref={chapterMenu} className={styles.chapterMenu}
-        onToggle={(event) => setChaptersOpen(event.currentTarget.open)} onKeyDown={(event) => {
-        if (event.key !== "Escape" || !event.currentTarget.open) return;
-        event.preventDefault();
-        closeChapterMenu();
-      }}>
-        <summary><List size={17} aria-hidden="true" /> Chapters</summary>
-        {chaptersOpen && <ol aria-label="Story chapters">
-          {slides.map((slide, n) => (
-            <li key={slide.id}>
-              <button type="button" aria-current={n === index ? "step" : undefined} onClick={() => {
-                jumpToScene(n);
-                closeChapterMenu();
-              }}>
-                <span aria-hidden="true">{String(n + 1).padStart(2, "0")}</span>
-                <span>{n === last ? "Share card" : slide.text ?? "Opening"}</span>
-              </button>
-            </li>
-          ))}
-        </ol>}
-      </details>
 
       <div ref={stage} className={styles.stage} aria-live="polite"
         onWheel={(event) => {
@@ -275,7 +253,10 @@ export default function StoryPlayer({ wrap, header, demo }) {
           tiltX.set(42 * ((event.clientX - bounds.left) / bounds.width - .5));
           tiltY.set(28 * ((event.clientY - bounds.top) / bounds.height - .5));
         }}
-        onPointerLeave={neutral}
+        onPointerDown={() => setHeld(true)}
+        onPointerUp={() => setHeld(false)}
+        onPointerCancel={() => setHeld(false)}
+        onPointerLeave={() => { neutral(); setHeld(false); }}
         onTouchStart={(event) => {
           settleTravel();
           touch.current = event.touches.length === 1 && !event.target.closest("a, button, input, select")
@@ -352,34 +333,6 @@ export default function StoryPlayer({ wrap, header, demo }) {
       {confetti && !reduced && (
         <div className={styles.wipe} aria-hidden="true">
           <Confetti key={scene.id} colors={confettiColors} variant={confetti} delay={nav > 0 ? .2 : .5} />
-        </div>
-      )}
-
-      {index < last && (
-        <div className={styles.scrollCue}>
-          <button
-            type="button"
-            className={styles.scrollArrow}
-            aria-label={OCTOBER_CONTROLS[slides[index].octoberRun?.kind]?.[beat] ?? "Continue"}
-            onClick={() => move(1)}>
-            <motion.span aria-hidden="true"
-              animate={reduced ? undefined : { y: [0, 4, 0] }}
-              transition={reduced ? undefined : { duration: 1.35, repeat: 1, ease: "easeInOut" }}>
-              <ArrowDown />
-            </motion.span>
-          </button>
-          <AnimatePresence>
-            {idle && (
-              <motion.span
-                className={styles.scrollHint}
-                initial={reduced ? { opacity: 1 } : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
-                transition={{ duration: reduced ? 0 : .35, ease: ARRIVAL }}>
-                Scroll or swipe to continue
-              </motion.span>
-            )}
-          </AnimatePresence>
         </div>
       )}
     </section>

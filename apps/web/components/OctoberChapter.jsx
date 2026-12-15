@@ -3,15 +3,7 @@ import BlurText from "./reactbits/BlurText.jsx";
 import SpotlightCard from "./reactbits/SpotlightCard.jsx";
 import styles from "./StoryPlayer.module.css";
 
-export const OCTOBER_CONTROLS = {
-  invite: ["I’m listening", "Continue wrap"],
-  dry: ["Show me", "What’s next?", "Continue wrap"],
-  great: ["Show me", "Keep going", "Continue wrap"],
-  roast: ["See what happened", "Keep going", "What’s next?", "Continue wrap"],
-};
-export const LAST_OCTOBER_BEAT = Object.fromEntries(
-  Object.entries(OCTOBER_CONTROLS).map(([kind, labels]) => [kind, labels.length - 1])
-);
+export const LAST_OCTOBER_BEAT = { invite: 1, dry: 2, great: 2, roast: 3 };
 const weekdays = ["S", "M", "T", "W", "T", "F", "S"];
 
 export function ProgramLinks({ programs }) {

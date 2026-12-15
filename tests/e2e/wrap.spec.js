@@ -300,14 +300,8 @@ test("username entry, request status, and the slideshow occupy separate viewport
   await expect(page.locator(".launch")).toHaveCount(0);
   const stage = await page.locator('section[aria-label="Your year in scenes"] > div[aria-live]').boundingBox();
   const progress = await page.getByRole("navigation", { name: "Jump to a scene" }).boundingBox();
-  const next = await page.getByRole("button", { name: "Continue", exact: true }).boundingBox();
   if (isMobile) expect(progress.y + progress.height).toBeLessThanOrEqual(stage.y + 1);
-  else expect(progress.x).toBeGreaterThanOrEqual(stage.x + stage.width / 2);
-  expect(next.y).toBeGreaterThan(stage.y);
-  expect(next.height).toBeGreaterThanOrEqual(44);
-  expect(next.y + next.height).toBeLessThanOrEqual(page.viewportSize().height);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(scene(page)).toHaveAttribute("aria-valuenow", "2");
+  else expect(progress.y + progress.height).toBeLessThanOrEqual(stage.y + 40);
 });
 
 test("canceling a lookup restores the username form", async ({ page }) => {
@@ -471,6 +465,31 @@ test("every recap slide fits a phone screen without scrolling", async ({ page, i
   }
 });
 
+test("a long streak fits the phone width", async ({ page, isMobile }, info) => {
+  test.skip(!isMobile, "requires the mobile viewport profile");
+  await page.route("**/api/wrap*", async (route) => {
+    const response = await route.fetch();
+    const wrap = await response.json();
+    Object.assign(wrap.summary, { streak: 65, activeDays: 200, streakStart: "2026-09-09", streakEnd: "2026-11-12" });
+    await route.fulfill({ response, json: wrap });
+  });
+  await page.goto("/");
+  await submit(page, handle(info, "meera"));
+  await expect(scene(page)).toBeVisible();
+  const current = page.locator("[data-scene-id]");
+  await go(page, 3);
+  await expect(current).toHaveAttribute("data-scene-id", "streak");
+  for (const width of [320, 393]) {
+    await page.setViewportSize({ width, height: 852 });
+    for (const part of [current.getByText("Nov 12", { exact: true }), current.locator('[class*="streakRuler"]'), current.getByRole("heading")]) {
+      await expect.poll(() => part.evaluate((el) => {
+        const { left, right } = el.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth;
+      }), { message: `${width}px` }).toBe(true);
+    }
+  }
+});
+
 test("short mobile screens can scroll to the share download", async ({ page, isMobile }) => {
   test.skip(!isMobile, "requires the mobile touch profile");
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -618,21 +637,40 @@ test("sample cards and chapter artwork can be switched using the keyboard", asyn
   await expect(artwork.locator('[src="/wrap/calendar.webp"]')).toBeVisible();
 });
 
-test("the chapter index jumps to the share card and supports Escape", async ({ page }) => {
+test("the reel plays by itself, pauses on hold or Space, and stops at the share card", async ({ page }) => {
   await fulfill(page, fixture("builder"));
   await page.goto("/");
   await submit(page, "meera-builds");
+  await expect(page.getByText("Chapters", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
+  const fill = page.locator('[class*="progressFill"]');
+  const finish = () => fill.evaluate((el) => el.getAnimations()[0].finish());
+  await expect(scene(page)).toHaveAttribute("aria-valuenow", "2", { timeout: 8000 });
 
-  const chapters = page.getByText("Chapters", { exact: true });
-  await chapters.press("Enter");
-  const sceneList = page.getByRole("list", { name: "Story chapters" });
-  await expect(sceneList.locator('button[aria-current="step"]')).toHaveCount(1);
-  await sceneList.getByRole("button", { name: "Share card" }).press("Enter");
-  await expect(chapters).toBeFocused();
-  await expect(sceneList).toHaveCount(0);
+  const { width, height } = page.viewportSize();
+  await page.mouse.move(width / 2, height - 20);
+  await page.mouse.down();
+  await expect(fill).toHaveCSS("animation-play-state", "paused");
+  await page.mouse.up();
+  await expect(fill).toHaveCSS("animation-play-state", "running");
+  await page.keyboard.press("Space");
+  await expect(fill).toHaveCSS("animation-play-state", "paused");
+  await page.keyboard.press("Space");
+  await expect(fill).toHaveCSS("animation-play-state", "running");
+
+  await finish();
+  await expect(scene(page)).toHaveAttribute("aria-valuenow", "3");
+  await finish();
+  await expect(scene(page)).toHaveAttribute("aria-valuenow", "4");
   await expect(page.getByRole("link", { name: "Download PNG" })).toBeVisible();
-  await chapters.press("Enter");
-  await expect(sceneList.getByRole("button", { name: "Share card" })).toHaveAttribute("aria-current", "step");
-  await chapters.press("Escape");
-  await expect(sceneList).toHaveCount(0);
+  await expect(fill).toHaveCount(0);
+});
+
+test("reduced motion keeps the reel manual", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await fulfill(page, fixture("builder"));
+  await page.goto("/");
+  await submit(page, "meera-builds");
+  await expect(scene(page)).toBeVisible();
+  await expect(page.locator('[class*="progressFill"]')).toHaveCount(0);
 });

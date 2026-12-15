@@ -2,7 +2,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: restraint, archive motion is decorative and stays at the edge of the reading surface. */
 .player {
   --gutter: clamp(1.15rem, 4vw, 4rem);
-  --dock-height: calc(5rem + env(safe-area-inset-bottom));
   position: relative;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -24,7 +23,7 @@
 
 .header {
   position: absolute;
-  inset: 0 0 auto 0;
+  inset: 1rem 0 auto 0;
   z-index: 2;
   pointer-events: none;
 }
@@ -34,18 +33,26 @@
 .header input { pointer-events: auto; }
 .progress {
   position: absolute;
-  right: clamp(.5rem, 1.75vw, 1.25rem);
-  top: 50%;
-  transform: translateY(-50%);
+  inset: .4rem var(--gutter) auto;
   z-index: 3;
   display: flex;
-  flex-direction: column;
   gap: .3rem;
 }
-.progress button { width: 22px; height: 16px; padding: 0; display: grid; place-items: center; background: none; border: 0; cursor: pointer; }
-.progress button::after { content: ""; width: 3px; height: 11px; border-radius: var(--radius-pill, 9999px); background: var(--line); transition: background-color .22s ease, transform .18s ease; }
+.progress button { flex: 1; min-width: 0; height: 20px; padding: 0; display: grid; align-items: center; background: none; border: 0; cursor: pointer; }
+.progress button::after, .progressFill { grid-area: 1 / 1; height: 3px; border-radius: var(--radius-pill, 9999px); }
+.progress button::after { content: ""; background: var(--line); transition: background-color .22s ease, transform .18s ease; }
 .progress [data-state="done"]::after { background: color-mix(in srgb, var(--pop) 62%, var(--ground)); }
-.progress [data-state="current"]::after, .progress button:hover::after, .progress button:focus-visible::after { transform: scaleY(1.45); background: var(--pop); }
+.progress [data-state="current"]::after { background: var(--pop); }
+.progress button:hover::after, .progress button:focus-visible::after { transform: scaleY(1.45); background: var(--pop); }
+/* The current segment fills like the Party reel; the slide turns when it is full. */
+.progress [data-state="current"]:has(.progressFill)::after { background: var(--line); }
+.progressFill { z-index: 1; background: var(--pop); transform-origin: left; animation: reelFill linear both; }
+.progressFill[data-paused], .player:has(.stage :focus-visible) .progressFill { animation-play-state: paused; }
+@keyframes reelFill { from { transform: scaleX(0); } }
+@media (pointer: coarse) {
+  /* Holding a slide pauses it, so a long press must not select text. */
+  .stage { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+}
 .progress button:focus-visible { outline: 2px solid var(--pop); outline-offset: 2px; }
 .progress button:disabled { color: var(--color-disabled-ink); background: transparent; cursor: default; }
 .stage { grid-area: 1 / 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; overscroll-behavior: contain; }
@@ -311,7 +318,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  /* Scales down so all 48 ticks fit a phone. */
+  gap: min(7px, .8vw);
   height: 1.75rem;
   margin-bottom: 1.5rem;
 }
@@ -1753,53 +1761,10 @@
 }
 .octoberDetail { margin: .8rem 0 0; color: var(--soft); }
 .octoberDetail strong { color: var(--ink); }
-.scrollCue {
-  grid-area: 1 / 1;
-  align-self: end;
-  justify-self: center;
-  z-index: 2;
-  display: grid;
-  justify-items: center;
-  gap: .4rem;
-  margin-bottom: calc(1rem + env(safe-area-inset-bottom));
-  pointer-events: none;
-}
-.scrollArrow {
-  pointer-events: auto;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: var(--radius-pill, 9999px);
-  border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
-  background: color-mix(in srgb, var(--ground) 72%, transparent);
-  backdrop-filter: blur(8px);
-  color: var(--ink);
-  cursor: pointer;
-  transition: border-color .18s ease, background-color .18s ease, transform .15s ease;
-}
-.scrollArrow:hover {
-  border-color: var(--pop);
-  background: color-mix(in srgb, var(--ground) 88%, var(--pop));
-}
-.scrollArrow:active { transform: translateY(1px); }
-.scrollArrow:focus-visible { outline: 2px solid var(--pop); outline-offset: 3px; }
-.scrollArrow > span { display: grid; }
-.scrollArrow svg { width: 1.05rem; height: 1.05rem; }
-.scrollHint {
-  padding: .22rem .65rem;
-  border-radius: var(--radius-pill, 9999px);
-  background: color-mix(in srgb, var(--ground) 80%, transparent);
-  color: var(--soft);
-  font-size: .78rem;
-  font-weight: 600;
-  letter-spacing: 0;
-}
 @media (max-width: 47.5rem), (orientation: landscape) and (max-height: 31rem) and (pointer: coarse) {
   .player {
     --gutter: max(clamp(1rem, 4vw, 1.5rem), env(safe-area-inset-left), env(safe-area-inset-right));
-    /* Whatever height the title, buttons and dock leave free, at 9:16. */
+    /* Whatever height the title and buttons leave free, at 9:16. */
     --poster-width: clamp(8.5rem, calc((100svh - 345px) * .5625), min(72vw, 17rem));
     grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
   }
@@ -1808,15 +1773,12 @@
     position: relative;
     inset: auto;
     grid-area: 2 / 1;
-    flex-direction: row;
     gap: .2rem;
     margin-inline: var(--gutter);
-    transform: none;
   }
-  .progress button { flex: 1; width: auto; min-width: 0; height: 26px; }
-  .progress button::after { width: 100%; height: 3px; }
-  .stage, .scrollCue, .player .wipe { grid-area: 3 / 1; }
-  .scene { padding: 1rem var(--gutter) var(--dock-height); align-items: safe center; }
+  .progress button { height: 26px; }
+  .stage, .player .wipe { grid-area: 3 / 1; }
+  .scene { padding: 1rem var(--gutter) max(1rem, env(safe-area-inset-bottom)); align-items: safe center; }
   .scene[data-art] { align-items: safe end; }
   .scene[data-chapter="ending"] { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
   .scene[data-art] .content { max-width: 28rem; }
@@ -1854,7 +1816,8 @@
 
 .progressCount {
   position: absolute;
-  inset: auto 0 calc(100% + 8px) auto;
+  inset: calc(100% + 6px) auto auto 50%;
+  transform: translateX(-50%);
   width: max-content;
   color: var(--soft);
   background: var(--surface);
@@ -1929,70 +1892,6 @@
   .progress button::after { transition: none; }
 }
 
-.chapterMenu {
-  position: absolute;
-  z-index: 4;
-  inset: auto auto max(var(--space-md), env(safe-area-inset-bottom)) var(--gutter);
-  font-size: var(--text-sm);
-}
-.chapterMenu summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  min-height: 44px;
-  width: max-content;
-  padding-inline: var(--space-sm);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
-}
-.chapterMenu summary::-webkit-details-marker { display: none; }
-.chapterMenu ol {
-  position: absolute;
-  inset: auto auto calc(100% + var(--space-xs)) 0;
-  width: min(23rem, calc(100vi - 2 * var(--gutter)));
-  max-height: min(22rem, 52dvh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  margin: 0;
-  padding: var(--space-xs);
-  list-style: none;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.chapterMenu button {
-  display: grid;
-  align-items: baseline;
-  width: 100%;
-  min-height: 44px;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-sm);
-  padding: var(--space-sm);
-  color: var(--ink);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-  text-align: start;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.chapterMenu button span:first-child { color: var(--soft); font-variant-numeric: tabular-nums; }
-.chapterMenu button[aria-current="step"] { color: var(--pop); }
-.chapterMenu :is(summary, button):hover { background-color: var(--ground); color: var(--pop); }
-.chapterMenu :is(summary, button):focus-visible { outline: 2px solid var(--pop); outline-offset: -2px; }
-
-@media (max-width: 47.5rem) {
-  .scene[data-chapter="ending"] { padding-bottom: var(--dock-height); }
-}
-@media (max-width: 47.5rem) {
-  /* Chapters sits bottom-left, so the continue cue takes bottom-right. */
-  .scrollCue { grid-auto-flow: column; align-items: center; justify-self: end; justify-items: end; margin-right: var(--gutter); }
-  /* Beside the arrow, not above it, where it would cover the slide. */
-  .scrollHint { order: -1; max-width: calc(100vw - 2 * var(--gutter) - 10.5rem); font-size: .7rem; text-align: end; }
-}
 @media (max-width: 47.5rem) {
   /* Fit every flap tile (0.78em wide + 6px gaps) inside the column. */
   .monthFlapWrap { width: 100%; container-type: inline-size; overflow: visible; }
@@ -2004,7 +1903,7 @@
   .weekdayWheelBox :global(.option-wheel) { --ow-font-size: clamp(1.1rem, 6vw, 2.4rem) !important; }
 }
 @media (max-width: 22rem) {
-  /* Two share buttons per row, so the last one clears the Chapters dock. */
+  /* Two share buttons per row, so they all stay on screen. */
   .shareActions { gap: .5rem; }
   .shareActions button, .shareActions a { min-height: 44px; padding: 0 1rem; font-size: .875rem; }
 }
